@@ -88,7 +88,7 @@ export function OnboardingScreen() {
         alt={slide.title}
         className="absolute inset-0 h-full w-full object-cover em-rise"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0E1B2B] via-[#0E1B2B]/20 to-[#0E1B2B]/25" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#182e2b] via-[#182e2b]/20 to-[#182e2b]/25" />
       <div className="absolute inset-x-0 top-0 z-10 flex justify-end px-2 pt-[max(8px,env(safe-area-inset-top))]">
         <button className="min-h-11 px-4 text-[17px] text-white" onClick={finish}>
           Skip

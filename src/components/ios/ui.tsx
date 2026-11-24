@@ -332,7 +332,7 @@ export function Hero({
   return (
     <div className={cn("relative overflow-hidden rounded-[16px]", className)}>
       <Photo name={name} alt={alt} className="h-full w-full" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0E1B2B] via-[#0E1B2B]/35 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#182e2b] via-[#182e2b]/35 to-transparent" />
       {children && <div className="absolute inset-x-0 bottom-0 p-4 text-white">{children}</div>}
     </div>
   );

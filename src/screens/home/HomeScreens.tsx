@@ -59,7 +59,7 @@ function ManagerHome() {
         <button onClick={() => go(`/app/properties/${active.id}`)} className="block w-full overflow-hidden rounded-[16px] text-left">
           <span className="relative block h-40">
             <Photo name={active.image} alt={active.name} className="h-full w-full" />
-            <span className="absolute inset-0 bg-gradient-to-t from-[#0E1B2B] via-[#0E1B2B]/25 to-transparent" />
+            <span className="absolute inset-0 bg-gradient-to-t from-[#182e2b] via-[#182e2b]/25 to-transparent" />
             <span className="absolute inset-x-4 bottom-3 text-white">
               <span className="block text-[13px] tracking-wide text-gold uppercase">{active.kind}</span>
               <span className="block text-[22px] font-semibold leading-tight">{active.name}</span>
@@ -257,7 +257,7 @@ function OwnerHome() {
           <button key={p.id} onClick={() => go(`/app/properties/${p.id}`)} className="w-64 shrink-0 overflow-hidden rounded-[16px] text-left">
             <span className="relative block h-36">
               <Photo name={p.image} alt={p.name} className="h-full w-full" />
-              <span className="absolute inset-0 bg-gradient-to-t from-[#0E1B2B]/85 to-transparent" />
+              <span className="absolute inset-0 bg-gradient-to-t from-[#182e2b]/85 to-transparent" />
               <span className="absolute inset-x-3 bottom-3 text-white">
                 <span className="block text-[18px] font-semibold">{p.name}</span>
                 <span className="block text-[13px] text-white/80">{p.city}</span>

@@ -89,7 +89,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "Run Hawthorne Estate with confidence. Tasks, requests, and household records for the manager, staff, and principal.",
       },
-      { name: "theme-color", content: "#0E1B2B" },
+      { name: "theme-color", content: "#182e2b" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
