@@ -33,7 +33,7 @@ export function InboxScreen() {
   if (kind !== "all") items = items.filter((n) => n.type === kind);
   const unread = data.notices.filter((n) => n.recipientId === me.id && !n.read).length;
   return (
-    <Page large title="Inbox" subtitle={unread ? `${unread} unread` : "You’re caught up"} trailing={<button className="text-[15px] text-gold-text" onClick={() => dispatch({ type: "read-all", personId: me.id })}>Read all</button>}>
+    <Page large title="Inbox" subtitle={unread ? `${unread} unread` : "You are up to date"} trailing={<button className="text-[15px] text-gold-text" onClick={() => dispatch({ type: "read-all", personId: me.id })}>Mark all read</button>}>
       <Segmented label="When" value={tab} onChange={setTab} options={[{ value: "all", label: "All" }, { value: "today", label: "Today" }, { value: "earlier", label: "Earlier" }]} />
       <div className="mt-3 flex gap-2 overflow-x-auto">
         {(["all", "assignment", "mention", "alert", "approval", "weather"] as const).map((k) => (
@@ -43,7 +43,7 @@ export function InboxScreen() {
       <div className="mt-4">
         {phase.phase === "loading" && <SkeletonList />}
         {phase.phase === "error" && <ErrorState onRetry={phase.retry} />}
-        {phase.phase === "ready" && items.length === 0 && <EmptyState image="empty-inbox" title="Nothing here" body="Alerts, mentions, and assignments will gather in this list." />}
+        {phase.phase === "ready" && items.length === 0 && <EmptyState image="empty-inbox" title="Inbox is clear" body="Alerts, mentions, and assignments will appear in this list." />}
         {phase.phase === "ready" && (
           <Group>
             {items.map((n) => (
@@ -76,7 +76,7 @@ export function MessageListScreen() {
     <Page large title="Messages" trailing={<button className="text-[17px] text-gold-text" onClick={() => go("/app/messages/new")}>New</button>}>
       <SearchField value={q} onChange={setQ} placeholder="Search conversations" />
       <div className="mt-3">
-        {list.length === 0 && <EmptyState image="empty-inbox" title="No conversations" body="Direct, group, and task threads live here." />}
+        {list.length === 0 && <EmptyState image="empty-inbox" title="No conversations" body="Direct messages, group chats, and task conversations appear here." />}
         <Group>
           {list.map((c) => {
             const last = c.messages[c.messages.length - 1];
@@ -143,7 +143,7 @@ export function ChatScreen({ id }: { id: string }) {
     // mark read once when the thread opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  if (!me || !convo) return <Page back title="Message"><EmptyState image="empty-inbox" title="Thread missing" body="This conversation is no longer on the device." /></Page>;
+  if (!me || !convo) return <Page back title="Message"><EmptyState image="empty-inbox" title="Conversation unavailable" body="This conversation is no longer available." /></Page>;
   const other = convo.memberIds.find((pid) => pid !== me.id);
   return (
     <Page back title={convo.kind === "direct" ? name(other) : convo.title}>
@@ -241,7 +241,7 @@ export function EventDetailScreen({ id }: { id: string }) {
   const { data, property, name } = useEstate();
   const go = useGo();
   const event = data.events.find((e) => e.id === id);
-  if (!event) return <Page back title="Event"><EmptyState image="empty-tasks" title="Event removed" body="It is no longer on the calendar." /></Page>;
+  if (!event) return <Page back title="Event"><EmptyState image="empty-tasks" title="Event unavailable" body="This event is no longer on the calendar." /></Page>;
   return (
     <Page back title="Event">
       <p className="text-[13px] uppercase tracking-wide text-gold-text">{event.type}</p>
@@ -374,7 +374,7 @@ export function MoreScreen() {
             <Row leading={<MenuIcon icon={Building2} />} title="Properties" subtitle="Houses on the estate" onClick={() => go("/app/properties")} />
             <Row leading={<MenuIcon icon={ClipboardList} />} title="Issue inbox" subtitle="New photo reports" trailing={count(issues)} onClick={() => go("/app/issues")} />
             <Row leading={<MenuIcon icon={Wrench} />} title="Maintenance" subtitle="Work orders" onClick={() => go("/app/maintenance")} />
-            <Row leading={<MenuIcon icon={Package} />} title="Inventory" subtitle="Stock and low items" onClick={() => go("/app/inventory")} />
+            <Row leading={<MenuIcon icon={Package} />} title="Inventory" subtitle="Stock levels and items running low" onClick={() => go("/app/inventory")} />
             <Row leading={<MenuIcon icon={Wine} />} title="Cellar" onClick={() => go("/app/cellar")} />
             <Row leading={<MenuIcon icon={ShoppingBag} />} title="Shopping" onClick={() => go("/app/shopping")} />
           </MenuSection>
@@ -400,7 +400,7 @@ export function MoreScreen() {
       {me.role === "staff" && (
         <>
           <MenuSection title="Today’s work">
-            <Row leading={<MenuIcon icon={Camera} />} title="Report an issue" subtitle="Photo and a short note" onClick={() => go("/app/report-issue")} />
+            <Row leading={<MenuIcon icon={Camera} />} title="Report an issue" subtitle="A photo and a short note" onClick={() => go("/app/report-issue")} />
             <Row leading={<MenuIcon icon={CalendarClock} />} title="My availability" onClick={() => go("/app/availability")} />
             <Row leading={<MenuIcon icon={ShoppingBag} />} title="Shopping assignments" onClick={() => go("/app/shopping")} />
             <Row leading={<MenuIcon icon={Package} />} title="Inventory" onClick={() => go("/app/inventory")} />

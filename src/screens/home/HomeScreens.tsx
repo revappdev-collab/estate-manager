@@ -59,7 +59,7 @@ function ManagerHome() {
         <button onClick={() => go(`/app/properties/${active.id}`)} className="block w-full overflow-hidden rounded-[16px] text-left">
           <span className="relative block h-40">
             <Photo name={active.image} alt={active.name} className="h-full w-full" />
-            <span className="absolute inset-0 bg-gradient-to-t from-[#182e2b] via-[#182e2b]/25 to-transparent" />
+            <span className="absolute inset-0 bg-gradient-to-t from-[#0b1f3a] via-[#0b1f3a]/25 to-transparent" />
             <span className="absolute inset-x-4 bottom-3 text-white">
               <span className="block text-[13px] tracking-wide text-gold uppercase">{active.kind}</span>
               <span className="block text-[22px] font-semibold leading-tight">{active.name}</span>
@@ -94,9 +94,9 @@ function ManagerHome() {
         <Stat label="Low stock" value={low} href="/app/inventory" />
       </div>
 
-      <Section title="Needs you">
+      <Section title="Needs your attention">
         <Group>
-          {attention.length === 0 && <Row title="Nothing waiting" subtitle="Approvals, new issues, and blocked work will show here." />}
+          {attention.length === 0 && <Row title="Nothing waiting" subtitle="Approvals, new issues, and blocked work will appear here." />}
           {attention.map((item) => (
             <Row key={item.id} title={item.title} subtitle={item.meta} onClick={() => go(item.href)} />
           ))}
@@ -105,7 +105,7 @@ function ManagerHome() {
 
       <Section title="Today" action={<button className="min-h-11 text-[15px] text-gold-text" onClick={() => go("/app/calendar")}>Calendar</button>}>
         <Group>
-          {today.length === 0 && <Row title="The day is clear" subtitle="No visits or staff blocks on this house." />}
+          {today.length === 0 && <Row title="Nothing scheduled" subtitle="No visits or staff commitments for this house today." />}
           {today.map((e) => (
             <Row key={e.id} title={e.title} subtitle={`${usTime(e.start)} · ${e.location}`} onClick={() => go(`/app/events/${e.id}`)} />
           ))}
@@ -257,7 +257,7 @@ function OwnerHome() {
           <button key={p.id} onClick={() => go(`/app/properties/${p.id}`)} className="w-64 shrink-0 overflow-hidden rounded-[16px] text-left">
             <span className="relative block h-36">
               <Photo name={p.image} alt={p.name} className="h-full w-full" />
-              <span className="absolute inset-0 bg-gradient-to-t from-[#182e2b]/85 to-transparent" />
+              <span className="absolute inset-0 bg-gradient-to-t from-[#0b1f3a]/85 to-transparent" />
               <span className="absolute inset-x-3 bottom-3 text-white">
                 <span className="block text-[18px] font-semibold">{p.name}</span>
                 <span className="block text-[13px] text-white/80">{p.city}</span>

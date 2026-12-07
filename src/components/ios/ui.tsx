@@ -332,7 +332,7 @@ export function Hero({
   return (
     <div className={cn("relative overflow-hidden rounded-[16px]", className)}>
       <Photo name={name} alt={alt} className="h-full w-full" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#182e2b] via-[#182e2b]/35 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#0b1f3a] via-[#0b1f3a]/35 to-transparent" />
       {children && <div className="absolute inset-x-0 bottom-0 p-4 text-white">{children}</div>}
     </div>
   );
@@ -465,8 +465,8 @@ export function ErrorState({ onRetry }: { onRetry: () => void }) {
   const go = useGo();
   return (
     <div className="px-2 py-10 text-center">
-      <h2 className="text-[22px] font-semibold">Couldn’t load this</h2>
-      <p className="mx-auto mt-1 max-w-[280px] text-[15px] text-soft">The house network didn’t answer. Your records are still here.</p>
+      <h2 className="text-[22px] font-semibold">This page did not load</h2>
+      <p className="mx-auto mt-1 max-w-[280px] text-[15px] text-soft">The connection did not respond. Your records are still on this device.</p>
       <div className="mx-auto mt-4 max-w-[240px] space-y-2">
         <Button onClick={onRetry}>Try again</Button>
         <Button tone="secondary" onClick={() => go("/app")}>
@@ -769,7 +769,7 @@ export function Locked({ title = "Not shared with your account" }: { title?: str
   return (
     <div className="rounded-[16px] bg-surface px-4 py-8 text-center">
       <p className="text-[17px] font-semibold">{title}</p>
-      <p className="mt-1 text-[15px] text-soft">Ask James Carter if you need this record.</p>
+      <p className="mt-1 text-[15px] text-soft">Ask the estate manager if you need access to this record.</p>
       <div className="mx-auto mt-4 max-w-[220px]">
         <Button tone="secondary" onClick={() => go("/app")}>
           Back to home

@@ -20,7 +20,7 @@ export function RequestListScreen() {
   const mine = data.issues.filter((i) => (me.role === "owner" ? i.reporterId === me.id : me.propertyIds.includes(i.propertyId)));
   return (
     <Page large title={me.role === "owner" ? "Requests" : "Issues"} subtitle="Photo reports from the house">
-      {mine.length === 0 && <EmptyState image="empty-tasks" title="No requests yet" body="A photo is the fastest way to start one." action={<Button onClick={() => go("/app/requests/new")}>Create request</Button>} />}
+      {mine.length === 0 && <EmptyState image="empty-tasks" title="No requests yet" body="Add a photo to start a request." action={<Button onClick={() => go("/app/requests/new")}>Create request</Button>} />}
       <div className="space-y-3">
         {mine.map((i) => {
           const task = data.tasks.find((t) => t.id === i.taskId);
@@ -59,9 +59,9 @@ export function RequestCreateScreen({ staff = false }: { staff?: boolean }) {
   if (done) {
     return (
       <Page title="Sent">
-        <h1 className="text-[34px] font-bold">James has the photo</h1>
-        <p className="mt-2 text-[17px] text-soft">You’ll see acknowledgement, progress, and the close on the request itself.</p>
-        <div className="mt-6"><Button onClick={() => go(`/app/requests/${done}`)}>View live status</Button></div>
+        <h1 className="text-[34px] font-bold">Request sent</h1>
+        <p className="mt-2 text-[17px] text-soft">You will see acknowledgement, progress, and completion on this request.</p>
+        <div className="mt-6"><Button onClick={() => go(`/app/requests/${done}`)}>View status</Button></div>
       </Page>
     );
   }
@@ -69,7 +69,7 @@ export function RequestCreateScreen({ staff = false }: { staff?: boolean }) {
   return (
     <Page back title={staff ? "Report issue" : "New request"}>
       <label className="mb-4 flex h-44 cursor-pointer items-center justify-center overflow-hidden rounded-[16px] bg-navy text-center text-white">
-        {photo ? <img src={photo} alt="Selected issue" className="h-full w-full object-cover" /> : <span className="px-6 text-[17px]">Take a photo or choose one</span>}
+        {photo ? <img src={photo} alt="Selected issue" className="h-full w-full object-cover" /> : <span className="px-6 text-[17px]">Add a photo</span>}
         <input
           aria-label="Add photo"
           className="sr-only"
@@ -84,7 +84,7 @@ export function RequestCreateScreen({ staff = false }: { staff?: boolean }) {
       </label>
       <div className="space-y-3">
         <Field label="Title" value={title} onChange={setTitle} />
-        <Field label="What should we know" value={description} onChange={setDescription} />
+        <Field label="Description" value={description} onChange={setDescription} helper="Describe what needs to be done." />
         <label className="block text-[13px] text-soft">Property
           <select aria-label="Property" className="mt-1 h-12 w-full rounded-[14px] bg-surface px-3 text-[17px]" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
             {data.properties.filter((p) => me.propertyIds.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -96,7 +96,7 @@ export function RequestCreateScreen({ staff = false }: { staff?: boolean }) {
             <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option>
           </select>
         </label>
-        <label className="block text-[13px] text-soft">Due, if it matters
+        <label className="block text-[13px] text-soft">Due date
           <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] bg-surface px-3 text-[17px]" />
         </label>
         <p className="text-[15px] font-semibold">Tag</p>
@@ -164,7 +164,7 @@ export function RequestDetailScreen({ id }: { id: string }) {
         <Timeline items={steps} />
       </Section>
       {task && (
-        <Section title="Who has it">
+        <Section title="Assigned to">
           <Group>
             {task.progress.map((p) => {
               const who = person(p.personId);
@@ -194,7 +194,7 @@ export function IssueInboxScreen() {
   const issues = data.issues.filter((i) => i.status !== "closed");
   return (
     <Page back title="Issue inbox">
-      {issues.length === 0 && <EmptyState image="empty-inbox" title="Inbox is clear" body="New photo reports from the family and staff land here." />}
+      {issues.length === 0 && <EmptyState image="empty-inbox" title="Inbox is clear" body="New photo reports from the household and staff appear here." />}
       <div className="space-y-3">
         {issues.map((i) => (
           <article key={i.id} className="overflow-hidden rounded-[16px] bg-surface">

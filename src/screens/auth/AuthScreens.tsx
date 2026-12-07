@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 
 const SLIDES = [
   { image: "onboard-1", title: "Every estate, one place", body: "Manage multiple estates and properties with role-based access." },
-  { image: "onboard-2", title: "Tasks that get done", body: "Assign teams, track individual progress, and see who has acknowledged." },
-  { image: "onboard-3", title: "Report with a photo", body: "Snap an issue, tag the right person, follow it to completion." },
+  { image: "onboard-2", title: "Tasks, clearly assigned", body: "Assign the team, follow each person's progress, and see who has acknowledged the work." },
+  { image: "onboard-3", title: "Report with a photo", body: "Photograph an issue, assign the right person, and follow it through to completion." },
   { image: "onboard-4", title: "Private & secure", body: "Role, property and record-level permissions with a full audit trail." },
 ];
 
@@ -88,7 +88,7 @@ export function OnboardingScreen() {
         alt={slide.title}
         className="absolute inset-0 h-full w-full object-cover em-rise"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#182e2b] via-[#182e2b]/20 to-[#182e2b]/25" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#0b1f3a] via-[#0b1f3a]/20 to-[#0b1f3a]/25" />
       <div className="absolute inset-x-0 top-0 z-10 flex justify-end px-2 pt-[max(8px,env(safe-area-inset-top))]">
         <button className="min-h-11 px-4 text-[17px] text-white" onClick={finish}>
           Skip

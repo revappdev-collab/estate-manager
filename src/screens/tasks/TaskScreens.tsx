@@ -116,7 +116,7 @@ export function TaskListScreen() {
         {phase.phase === "loading" && <SkeletonList />}
         {phase.phase === "error" && <ErrorState onRetry={phase.retry} />}
         {phase.phase === "ready" && tasks.length === 0 && (
-          <EmptyState image="empty-tasks" title="Nothing in this view" body="Try another filter, or create the next piece of work." action={me.role === "manager" ? <Button onClick={() => go("/app/tasks/new")}>New task</Button> : undefined} />
+          <EmptyState image="empty-tasks" title="Nothing in this view" body="Try another filter, or create a new task." action={me.role === "manager" ? <Button onClick={() => go("/app/tasks/new")}>New task</Button> : undefined} />
         )}
         {phase.phase === "ready" &&
           tasks.map((t) => {
@@ -163,13 +163,33 @@ export function TaskListScreen() {
 
 const TASK_STEPS = ["What", "Where", "Who", "Review"] as const;
 const CATEGORIES = ["Household", "Maintenance", "Grounds", "Kitchen", "Guest ready", "Safety"];
-const ROOMS = ["General", "Kitchen", "Library", "Guest suite", "Pool", "Grounds"];
-const CHECK_IDEAS = ["Confirm access", "Photograph the result", "Tell the family when done"];
+const ROOMS = ["Main Hall", "Kitchen", "Library", "Guest suite", "Pool", "Grounds"];
+const CHECK_IDEAS = ["Confirm access", "Photograph the result", "Notify the household when complete"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function shiftDay(key: string, days: number) {
-  const [y, m, d] = key.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+function scheduleLabel(repeat: string, every: string, unit: string, weekdays: string[], ends: string, afterCount: string, endDate: string) {
+  if (repeat === "none") return undefined;
+  const count = Math.max(1, Number(every) || 1);
+  const orderedDays = WEEKDAYS.filter((day) => weekdays.includes(day));
+  const days = orderedDays.length ? ` on ${orderedDays.join(", ")}` : "";
+  let text = "Repeats every day";
+  if (repeat === "weekly") text = `Repeats every week${days}`;
+  if (repeat === "monthly") text = "Repeats every month";
+  if (repeat === "custom") {
+    const name = count === 1 ? unit.replace(/s$/, "") : unit;
+    const customDays = unit === "weeks" ? days : "";
+    text = `Repeats every ${count} ${name}${customDays}`;
+  }
+  if (ends === "after") text += ` for ${Math.max(1, Number(afterCount) || 1)} occurrences`;
+  if (ends === "on" && endDate) text += ` until ${usDate(`${endDate}T16:00:00.000Z`)}`;
+  return text;
+}
+
+function estateDue(date: string, time: string) {
+  const [year, month, day] = (date || "2026-11-11").split("-").map(Number);
+  const [hour, minute] = (time || "16:00").split(":").map(Number);
+  const value = new Date(Date.UTC(year, (month || 1) - 1, day || 1, (hour || 16) + 5, minute || 0));
+  return Number.isNaN(value.getTime()) ? new Date().toISOString() : value.toISOString();
 }
 
 function Choice({ on, children, onClick }: { on: boolean; children: ReactNode; onClick: () => void }) {
@@ -194,35 +214,40 @@ export function TaskCreateScreen() {
   const [category, setCategory] = useState("Household");
   const [priority, setPriority] = useState<Priority>("medium");
   const [propertyId, setPropertyId] = useState(me?.propertyIds[0] ?? "main");
-  const [room, setRoom] = useState("General");
+  const [room, setRoom] = useState("");
   const [assignees, setAssignees] = useState<string[]>([]);
   const today = todayKey();
-  const [due, setDue] = useState(shiftDay(today, 1));
+  const [due, setDue] = useState(today);
+  const [dueTime, setDueTime] = useState("16:00");
+  const [repeat, setRepeat] = useState("none");
+  const [every, setEvery] = useState("2");
+  const [unit, setUnit] = useState("weeks");
+  const [weekdays, setWeekdays] = useState<string[]>([]);
+  const [ends, setEnds] = useState("never");
+  const [afterCount, setAfterCount] = useState("4");
+  const [endDate, setEndDate] = useState("");
   const [checks, setChecks] = useState<string[]>(["Confirm access", "Photograph the result"]);
   const [draft, setDraft] = useState("");
   if (!me) return null;
 
   const houses = data.properties.filter((p) => me.propertyIds.includes(p.id));
   const staff = data.people.filter((p) => p.role === "staff" && !p.revoked && p.propertyIds.includes(propertyId));
-  const dueChoices = [
-    { label: "Today", value: today },
-    { label: "Tomorrow", value: shiftDay(today, 1) },
-    { label: "In 3 days", value: shiftDay(today, 3) },
-  ];
+  const recurring = scheduleLabel(repeat, every, unit, weekdays, ends, afterCount, endDate);
   const assign = () => {
     const id = uid("task");
-    const dueDate = new Date(`${due}T21:00:00.000Z`);
+    const dueIso = estateDue(due || today, dueTime);
     const task: Task = {
       id,
       title: title.trim() || "Untitled task",
-      description: description.trim() || "Created from the house iPhone.",
+      description: description.trim() || "Added in Estate Manager.",
+      recurring,
       category,
       priority,
       propertyId,
-      room: room || "General",
+      room: room.trim() || "General",
       assigneeIds: assignees,
       progress: assignees.map((personId) => ({ personId, status: "new", at: new Date().toISOString() })),
-      due: Number.isNaN(dueDate.getTime()) ? new Date().toISOString() : dueDate.toISOString(),
+      due: dueIso,
       start: new Date().toISOString(),
       checklist: checks.map((label) => ({ id: uid("c"), label, done: false })),
       comments: [],
@@ -232,7 +257,7 @@ export function TaskCreateScreen() {
     };
     dispatch({ type: "create-task", task, actorId: me.id });
     haptic("success");
-    pushToast("Task assigned", "Each person will acknowledge their own part.");
+    pushToast("Task assigned", "Each person assigned will be asked to acknowledge the work.");
     go(`/app/tasks/${id}`);
   };
 
@@ -251,8 +276,8 @@ export function TaskCreateScreen() {
 
       {step === 0 && (
         <div className="space-y-4">
-          <Field label="What needs doing?" value={title} onChange={setTitle} />
-          <Field label="Details" value={description} onChange={setDescription} helper="Optional. A sentence is enough." />
+          <Field label="What needs to be done?" value={title} onChange={setTitle} />
+          <Field label="Details" value={description} onChange={setDescription} helper="Add anything the team should know." />
           <div>
             <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Category</p>
             <div className="flex flex-wrap gap-2">
@@ -282,7 +307,7 @@ export function TaskCreateScreen() {
 
       {step === 1 && (
         <div className="space-y-4">
-          <p className="text-[15px] text-soft">Choose the house, then the room.</p>
+          <p className="text-[15px] text-soft">Select the house, then enter the room or area.</p>
           <div className="space-y-2">
             {houses.map((p) => {
               const on = propertyId === p.id;
@@ -306,8 +331,9 @@ export function TaskCreateScreen() {
               );
             })}
           </div>
+          <Field label="Room or area" value={room} onChange={setRoom} helper="Enter the specific room, for example Main Hall, north sconce." />
           <div>
-            <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Room</p>
+            <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Suggestions</p>
             <div className="flex flex-wrap gap-2">
               {ROOMS.map((item) => (
                 <Choice key={item} on={room === item} onClick={() => setRoom(item)}>{item}</Choice>
@@ -319,8 +345,8 @@ export function TaskCreateScreen() {
 
       {step === 2 && (
         <div className="space-y-3">
-          <p className="text-[15px] text-soft">The task stays open until every person finishes, or you close it.</p>
-          {staff.length === 0 && <p className="rounded-[16px] bg-surface px-4 py-4 text-[15px]">No staff are assigned to this house yet.</p>}
+          <p className="text-[15px] text-soft">The task stays open until everyone assigned has finished, or until you close it.</p>
+          {staff.length === 0 && <p className="rounded-[16px] bg-surface px-4 py-4 text-[15px]">No staff are assigned to this house yet. You can still continue.</p>}
           {staff.map((p) => {
             const on = assignees.includes(p.id);
             const avail = data.availability.find((a) => a.personId === p.id && a.date === due);
@@ -346,17 +372,84 @@ export function TaskCreateScreen() {
 
       {step === 3 && (
         <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-[13px] font-semibold uppercase tracking-wide text-soft">
+              Due date
+              <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] font-normal normal-case text-ink" />
+            </label>
+            <label className="block text-[13px] font-semibold uppercase tracking-wide text-soft">
+              Due time
+              <input aria-label="Due time" type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] font-normal normal-case text-ink" />
+            </label>
+          </div>
           <div>
-            <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Due</p>
+            <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Repeat</p>
             <div className="flex flex-wrap gap-2">
-              {dueChoices.map((item) => (
-                <Choice key={item.label} on={due === item.value} onClick={() => setDue(item.value)}>{item.label}</Choice>
+              {[
+                ["none", "Does not repeat"],
+                ["daily", "Daily"],
+                ["weekly", "Weekly"],
+                ["monthly", "Monthly"],
+                ["custom", "Custom"],
+              ].map(([value, label]) => (
+                <Choice key={value} on={repeat === value} onClick={() => setRepeat(value)}>{label}</Choice>
               ))}
             </div>
-            <label className="mt-3 block text-[13px] text-soft">
-              Or pick a date
-              <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink" />
-            </label>
+            {(repeat === "weekly" || (repeat === "custom" && unit === "weeks")) && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {WEEKDAYS.map((day) => (
+                  <Choice
+                    key={day}
+                    on={weekdays.includes(day)}
+                    onClick={() => setWeekdays((list) => (list.includes(day) ? list.filter((item) => item !== day) : [...list, day]))}
+                  >
+                    {day}
+                  </Choice>
+                ))}
+              </div>
+            )}
+            {repeat === "custom" && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <label className="block text-[13px] text-soft">
+                  Every
+                  <input aria-label="Repeat interval" inputMode="numeric" value={every} onChange={(e) => setEvery(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink" />
+                </label>
+                <label className="block text-[13px] text-soft">
+                  Unit
+                  <select aria-label="Repeat unit" value={unit} onChange={(e) => setUnit(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink">
+                    <option value="days">Days</option>
+                    <option value="weeks">Weeks</option>
+                    <option value="months">Months</option>
+                  </select>
+                </label>
+              </div>
+            )}
+            {repeat !== "none" && (
+              <div className="mt-3">
+                <p className="mb-2 text-[13px] text-soft">Ends</p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    ["never", "Never"],
+                    ["after", "After"],
+                    ["on", "On a date"],
+                  ].map(([value, label]) => (
+                    <Choice key={value} on={ends === value} onClick={() => setEnds(value)}>{label}</Choice>
+                  ))}
+                </div>
+                {ends === "after" && (
+                  <label className="mt-3 block text-[13px] text-soft">
+                    Number of occurrences
+                    <input aria-label="Number of occurrences" inputMode="numeric" value={afterCount} onChange={(e) => setAfterCount(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink" />
+                  </label>
+                )}
+                {ends === "on" && (
+                  <label className="mt-3 block text-[13px] text-soft">
+                    End date
+                    <input aria-label="Schedule end date" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink" />
+                  </label>
+                )}
+              </div>
+            )}
           </div>
           <div>
             <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Checklist</p>
@@ -389,9 +482,10 @@ export function TaskCreateScreen() {
             </div>
           </div>
           <Group>
-            <Row title={title.trim() || "Untitled"} subtitle={`${category} · ${priority}`} />
-            <Row title={property(propertyId)?.name ?? "House"} subtitle={room} />
-            <Row title={assignees.length ? assignees.map((id) => name(id).split(" ")[0]).join(", ") : "No one yet"} subtitle={`Due ${usDate(`${due}T16:00:00.000Z`)}`} />
+            <Row title={title.trim() || "Untitled task"} subtitle={`${category} · ${priority}`} />
+            <Row title={property(propertyId)?.name ?? "House"} subtitle={room.trim() || "Room not specified"} />
+            <Row title={assignees.length ? assignees.map((id) => name(id).split(" ")[0]).join(", ") : "Unassigned"} subtitle={`Due ${usDateTime(estateDue(due || today, dueTime))}`} />
+            <Row title="Schedule" subtitle={recurring ?? "Does not repeat"} />
             <Row title={checks.length ? `${checks.length} checklist steps` : "No checklist"} subtitle={checks.slice(0, 2).join(" · ")} />
           </Group>
         </div>
@@ -415,8 +509,8 @@ const SEED_GALLERY: Record<string, string[]> = {
 
 const WORK_FLOW = [
   { id: "new", label: "New" },
-  { id: "acknowledged", label: "Seen" },
-  { id: "in_progress", label: "Doing" },
+  { id: "acknowledged", label: "Noted" },
+  { id: "in_progress", label: "Active" },
   { id: "completed", label: "Done" },
 ] as const;
 
@@ -434,7 +528,7 @@ export function TaskDetailScreen({ id }: { id: string }) {
   if (!task) {
     return (
       <Page back title="Task">
-        <EmptyState image="empty-tasks" title="This task is gone" body="It may have been closed on another device." />
+        <EmptyState image="empty-tasks" title="This task is no longer available" body="It may have been closed on another device." />
       </Page>
     );
   }
@@ -455,13 +549,13 @@ export function TaskDetailScreen({ id }: { id: string }) {
   };
   const nextStep =
     mine?.status === "new"
-      ? { label: "Acknowledge", hint: "Let the house know you have seen this.", run: () => act("acknowledged") }
+      ? { label: "Acknowledge", hint: "Confirm that you have seen this task.", run: () => act("acknowledged") }
       : mine?.status === "acknowledged"
-        ? { label: "Start work", hint: "Move this to in progress when you are on site.", run: () => act("in_progress") }
+        ? { label: "Start work", hint: "Mark this in progress when you begin.", run: () => act("in_progress") }
         : mine?.status === "blocked"
-          ? { label: "Resume work", hint: "The block is recorded. Continue when you can.", run: () => act("in_progress") }
+          ? { label: "Resume work", hint: "The block is recorded. Continue when you are able.", run: () => act("in_progress") }
           : mine?.status === "in_progress"
-            ? { label: "Mark my work complete", hint: "The task stays open until everyone assigned is done.", run: () => act("completed", "My work is complete.") }
+            ? { label: "Mark my work complete", hint: "The task stays open until everyone assigned has finished.", run: () => act("completed", "My work is complete.") }
             : null;
 
   return (
@@ -482,8 +576,8 @@ export function TaskDetailScreen({ id }: { id: string }) {
           </div>
         ))}
       </div>
-      {status === "blocked" && <div className="mt-3"><Banner tone="warning">This work is blocked. The reason is on the person who marked it.</Banner></div>}
-      {task.reviewRequested && <div className="mt-3"><Banner tone="warning">Review requested. It stays open until you close it.</Banner></div>}
+      {status === "blocked" && <div className="mt-3"><Banner tone="warning">This work is blocked. The reason is recorded with the person who marked it.</Banner></div>}
+      {task.reviewRequested && <div className="mt-3"><Banner tone="warning">Review requested. The task stays open until you close it.</Banner></div>}
 
       <div className="mt-4">
         {photos.length > 0 ? (
@@ -570,7 +664,7 @@ export function TaskDetailScreen({ id }: { id: string }) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className={cn("block text-[17px]", c.done && "text-soft line-through")}>{c.label}</span>
-                  {current && <span className="block text-[13px] text-gold-text">Up next</span>}
+                  {current && <span className="block text-[13px] text-gold-text">Next</span>}
                 </span>
               </button>
             );
@@ -593,18 +687,18 @@ export function TaskDetailScreen({ id }: { id: string }) {
             );
           })}
         </Group>
-        <p className="mt-2 text-[13px] text-soft">It closes when every person finishes, or when the manager closes it.</p>
+        <p className="mt-2 text-[13px] text-soft">It closes when everyone assigned has finished, or when the manager closes it.</p>
       </Section>
 
       <Section title="Comments">
         <Group>
-          {task.comments.length === 0 && <Row title="No notes yet" subtitle="Use @ and a first name to tag someone." />}
+          {task.comments.length === 0 && <Row title="No notes yet" subtitle="Use @ and a first name to mention someone." />}
           {task.comments.map((c) => (
             <Row key={c.id} title={name(c.authorId)} subtitle={c.body} />
           ))}
         </Group>
         <div className="mt-2 flex gap-2">
-          <input aria-label="Comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a note, use @Maria" className="h-12 min-w-0 flex-1 rounded-[14px] border border-line bg-surface px-3 text-[17px]" />
+          <input aria-label="Comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a note. Use @Maria to mention someone." className="h-12 min-w-0 flex-1 rounded-[14px] border border-line bg-surface px-3 text-[17px]" />
           <button className="h-12 rounded-[14px] bg-navy px-4 font-semibold text-white dark:bg-gold dark:text-navy" onClick={() => { dispatch({ type: "comment", taskId: task.id, authorId: me.id, body: comment.trim() || "Note" }); setComment(""); pushToast("Comment sent"); }}>Send</button>
         </div>
       </Section>

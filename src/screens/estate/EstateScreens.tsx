@@ -169,7 +169,7 @@ export function WorkOrderScreen({ id }: { id: string }) {
   const go = useGo();
   const order = data.workOrders.find((w) => w.id === id);
   const vendor = data.vendors.find((v) => v.id === order?.vendorId);
-  if (!order) return <Page back title="Work order"><EmptyState image="empty-tasks" title="Work order missing" body="It may have been filed under another property." /></Page>;
+  if (!order) return <Page back title="Work order"><EmptyState image="empty-tasks" title="Work order unavailable" body="This work order may belong to another property." /></Page>;
   return (
     <Page back title="Work order">
       <h1 className="text-[28px] font-bold">{order.title}</h1>
@@ -209,14 +209,14 @@ export function InventoryListScreen() {
     <Page back large title="Inventory" trailing={me.role === "manager" ? <button className="text-[17px] text-gold-text" onClick={() => go("/app/inventory/new")}>Add</button> : undefined}>
       <SearchField value={q} onChange={setQ} placeholder="Search stock" />
       <div className="mt-3">
-        {items.length === 0 && <EmptyState image="empty-docs" title="No stock matches" body="Clear the search or add an item." />}
+        {items.length === 0 && <EmptyState image="empty-docs" title="No matching stock" body="Clear the search, or add an item." />}
         <Group>
           {items.map((i) => (
             <Row key={i.id} title={i.name} subtitle={`${i.qty} ${i.unit} · min ${i.min}${i.qty < i.min ? " · Low" : ""}`} onClick={() => go(`/app/inventory/${i.id}`)} />
           ))}
         </Group>
       </div>
-      {!canEdit && <p className="mt-3 text-[13px] text-soft">You can view stock shared with your role.</p>}
+      {!canEdit && <p className="mt-3 text-[13px] text-soft">You can view the stock shared with your role.</p>}
     </Page>
   );
 }
@@ -310,7 +310,7 @@ export function CellarListScreen() {
   if (!me.cellarAccess) return <Page back title="Cellar"><Locked title="Cellar is not shared with your account" /></Page>;
   return (
     <Page back large title="Cellar">
-      <Banner>CellarTracker sync is marked Coming in Phase 4.</Banner>
+      <Banner>CellarTracker sync is planned for a later release.</Banner>
       <div className="mt-3">
         <Group>
           {data.cellar.map((w) => (
@@ -333,7 +333,7 @@ export function CellarDetailScreen({ id }: { id: string }) {
       <p className="text-[17px] text-soft">{wine.vintage} · {wine.region}</p>
       <p className="mt-2 text-[17px] tabular">{wine.qty} bottles in bin {wine.bin}</p>
       <p className="mt-2 text-[17px]">{wine.notes}</p>
-      <div className="mt-4"><Banner>CellarTracker · Coming in Phase 4</Banner></div>
+      <div className="mt-4"><Banner>CellarTracker will be connected in a later release.</Banner></div>
     </Page>
   );
 }
@@ -359,7 +359,7 @@ export function ShoppingDetailScreen({ id }: { id: string }) {
   const list = data.shopping.find((s) => s.id === id);
   const [item, setItem] = useState("");
   const [share, setShare] = useState(false);
-  if (!list || !me) return <Page back title="List"><EmptyState image="empty-docs" title="List not found" body="It may have been archived." /></Page>;
+  if (!list || !me) return <Page back title="List"><EmptyState image="empty-docs" title="List not found" body="This list may have been archived." /></Page>;
   const blocked = list.approval === "pending" || list.approval === "rejected";
   return (
     <Page back title="Shopping list">
@@ -430,7 +430,7 @@ export function DocumentListScreen() {
 export function DocumentDetailScreen({ id }: { id: string }) {
   const { data, me } = useEstate();
   const doc = data.documents.find((d) => d.id === id);
-  if (!doc || !me) return <Page back title="Document"><EmptyState image="empty-docs" title="File missing" body="It may have moved to SharePoint." /></Page>;
+  if (!doc || !me) return <Page back title="Document"><EmptyState image="empty-docs" title="File unavailable" body="This file may have moved to SharePoint." /></Page>;
   if (!doc.access.includes(me.role)) return <Page back title="Document"><Locked /></Page>;
   return (
     <Page back title="Document">
@@ -499,13 +499,13 @@ export function VendorDetailScreen({ id }: { id: string }) {
   const { data, me } = useEstate();
   const go = useGo();
   const vendor = data.vendors.find((v) => v.id === id);
-  if (!vendor) return <Page back title="Vendor"><EmptyState image="empty-docs" title="Vendor removed" body="The directory no longer lists this firm." /></Page>;
+  if (!vendor) return <Page back title="Vendor"><EmptyState image="empty-docs" title="Vendor unavailable" body="This vendor is no longer in the directory." /></Page>;
   return (
     <Page back title="Vendor" trailing={me?.role === "manager" ? <button className="text-[17px] text-gold-text" onClick={() => go(`/app/vendors/new?id=${vendor.id}`)}>Edit</button> : undefined}>
       <Photo name={vendor.image} alt={vendor.name} className="h-40 w-full rounded-[16px]" />
       <h1 className="mt-3 text-[28px] font-bold">{vendor.name}</h1>
       <p className="text-[17px] text-soft">{vendor.category}</p>
-      {me?.role !== "manager" && <p className="mt-2 text-[13px] text-gold-text">Read only · vendors do not have logins</p>}
+      {me?.role !== "manager" && <p className="mt-2 text-[13px] text-gold-text">Read only. Vendors do not have sign-in access.</p>}
       <div className="mt-3">
         <Group>
           <Row title={vendor.contact} subtitle="Primary contact" />
@@ -592,11 +592,11 @@ export function TeamDetailScreen({ id }: { id: string }) {
             const day = 11 + i - 3;
             const key = `2026-11-${String(day).padStart(2, "0")}`;
             const block = blocks.find((b) => b.date === key);
-            const tone = block?.state === "unavailable" ? "bg-danger/70" : block?.state === "busy" ? "bg-warning/80" : "bg-success/70";
+            const tone = block?.state === "unavailable" ? "bg-danger/70" : block?.state === "busy" ? "bg-warning/80" : "bg-navy";
             return <div key={key} title={block?.note || "Available"} className={`h-8 rounded-[6px] ${block ? tone : "bg-fill"}`} />;
           })}
         </div>
-        <p className="mt-2 text-[13px] text-soft">Green is available, gold is busy, red is off.</p>
+        <p className="mt-2 text-[13px] text-soft">Navy is available, gold is busy, and red is unavailable.</p>
       </Section>
     </Page>
   );
@@ -621,7 +621,7 @@ export function SopDetailScreen({ id }: { id: string }) {
   const { data, me, dispatch, pushToast } = useEstate();
   const go = useGo();
   const sop = data.sops.find((s) => s.id === id);
-  if (!sop || !me) return <Page back title="SOP"><EmptyState image="empty-docs" title="SOP missing" body="The library may have a newer version." /></Page>;
+  if (!sop || !me) return <Page back title="SOP"><EmptyState image="empty-docs" title="Procedure unavailable" body="A newer version may be in the library." /></Page>;
   const done = sop.steps.filter((s) => s.done).length;
   return (
     <Page back title="SOP">
@@ -641,7 +641,7 @@ export function SopDetailScreen({ id }: { id: string }) {
 export function ChecklistScreen({ id }: { id: string }) {
   const { data, me, dispatch } = useEstate();
   const sop = data.sops.find((s) => s.id === id);
-  if (!sop || !me) return <Page back title="Checklist"><EmptyState image="empty-tasks" title="Checklist missing" body="Open the SOP library to pick another." /></Page>;
+  if (!sop || !me) return <Page back title="Checklist"><EmptyState image="empty-tasks" title="Checklist unavailable" body="Open the procedure library and choose another." /></Page>;
   const done = sop.steps.every((s) => s.done);
   return (
     <Page back title="Checklist">
@@ -812,7 +812,7 @@ export function AlertComposeScreen() {
 export function AlertDetailScreen({ id }: { id: string }) {
   const { data, me, dispatch, pushToast, name } = useEstate();
   const alert = data.alerts.find((a) => a.id === id);
-  if (!alert || !me) return <Page back title="Alert"><EmptyState image="empty-inbox" title="Alert ended" body="It is no longer in the active window." /></Page>;
+  if (!alert || !me) return <Page back title="Alert"><EmptyState image="empty-inbox" title="Alert ended" body="This alert is no longer active." /></Page>;
   const acked = alert.acks[me.id];
   return (
     <Page back title="Alert">
@@ -847,7 +847,7 @@ export function WeatherScreen() {
   return (
     <Page back large title="Weather" subtitle={home?.name}>
       <div className="rounded-[16px] bg-navy p-4 text-white">
-        <p className="text-[13px] text-gold">Tomorrow.io · Phase 4 integration</p>
+        <p className="text-[13px] text-gold">Tomorrow.io, planned for a later release</p>
         <p className="text-[40px] font-bold tabular leading-none">46°</p>
         <p className="text-[17px]">Partly cloudy · High 51° · Low 30°</p>
       </div>
@@ -864,7 +864,7 @@ export function WeatherScreen() {
         <Group>
           <Row title="Frost alert" subtitle="Below 32°F" />
           <Row title="Wind" subtitle="Above 40 mph" />
-          <Row title="Source" subtitle="Labeled Phase 4 · Tomorrow.io" />
+          <Row title="Source" subtitle="Tomorrow.io, planned for a later release" />
         </Group>
       </Section>
     </Page>
@@ -892,7 +892,7 @@ export function AuditScreen() {
       <Group>
         {rows.map((a) => <Row key={a.id} title={a.detail} subtitle={`${name(a.actorId)} · ${a.action} · ${usDateTime(a.at)}`} />)}
       </Group>
-      {rows.length === 0 && <EmptyState image="empty-docs" title="No matching history" body="Widen the person or action filter." />}
+      {rows.length === 0 && <EmptyState image="empty-docs" title="No matching history" body="Try a different person or action." />}
     </Page>
   );
 }
