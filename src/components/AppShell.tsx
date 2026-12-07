@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="h-dvh bg-[#d7d0c4] dark:bg-[#05080d]">
+    <div className="h-dvh bg-[#d7d0c4]">
       <div ref={setNode} className="relative mx-auto flex h-dvh w-full max-w-[393px] flex-col overflow-hidden bg-bg text-ink">
         <OverlayContext.Provider value={node}>{children}</OverlayContext.Provider>
       </div>

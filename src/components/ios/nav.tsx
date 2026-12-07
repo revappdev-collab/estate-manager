@@ -151,7 +151,7 @@ export function Fab() {
           haptic("light");
           setOpen((v) => !v);
         }}
-        className="absolute bottom-[4.75rem] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-navy text-white shadow-lg dark:bg-gold dark:text-navy"
+        className="absolute bottom-[4.75rem] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-navy text-white shadow-lg"
       >
         <Plus />
       </button>

@@ -65,20 +65,20 @@
 }
 
 .dark {
-  color-scheme: dark;
-  --bg: #07111c;
-  --surface: #102033;
-  --text: #f4f1ea;
-  --text-soft: #c5d0dc;
-  --line: #24364c;
-  --fill: #1a2e48;
-  --gold-text: #e2d0aa;
-  --gold-soft: #2c2a22;
-  --success: #4cc38a;
-  --warning: #e8b04a;
-  --danger: #ff6b5e;
-  --info: #6fa8e0;
-  --navy-100: #1a2e48;
+  color-scheme: light;
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --text: #0b1f3a;
+  --text-soft: #5c6d82;
+  --line: #e2e6ec;
+  --fill: #e6edf5;
+  --gold-text: #8a6f45;
+  --gold-soft: #f4efe4;
+  --success: #2e8b57;
+  --warning: #c98a1b;
+  --danger: #c0392b;
+  --info: #2f6fae;
+  --navy-100: #e6edf5;
 }
 
 @layer base {
@@ -104,10 +104,6 @@
     line-height: 1.35;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-  }
-
-  .dark body {
-    background: #060a10;
   }
 
   button,
@@ -236,10 +232,6 @@
   inset: 0;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
   animation: em-shimmer 1.3s ease-in-out infinite;
-}
-
-.dark .skeleton::after {
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -50,7 +50,7 @@ export function Button({
       {...props}
       className={cn(
         "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[17px] font-semibold motion disabled:opacity-45",
-        tone === "primary" && "bg-navy text-white dark:bg-gold dark:text-navy",
+        tone === "primary" && "bg-navy text-white",
         tone === "secondary" && "border border-line bg-surface text-ink",
         tone === "tertiary" && "bg-transparent text-gold-text",
         tone === "destructive" && "bg-danger text-white",
@@ -236,7 +236,7 @@ export function Chip({ children, active, onClick }: { children: ReactNode; activ
       onClick={onClick}
       className={cn(
         "inline-flex min-h-9 items-center rounded-full px-3 text-[15px] font-medium",
-        active ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-fill text-ink",
+        active ? "bg-navy text-white" : "bg-fill text-ink",
       )}
     >
       {children}

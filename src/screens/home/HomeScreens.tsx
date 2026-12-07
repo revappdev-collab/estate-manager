@@ -76,7 +76,7 @@ function ManagerHome() {
               key={p.id}
               aria-pressed={on}
               onClick={() => completePropertyPick(p.id)}
-              className={cn("min-h-9 shrink-0 rounded-full px-3 text-[15px]", on ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-surface")}
+              className={cn("min-h-9 shrink-0 rounded-full px-3 text-[15px]", on ? "bg-navy text-white" : "bg-surface")}
             >
               {p.name}
             </button>
@@ -230,7 +230,7 @@ function StaffHome() {
       </Section>
 
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button className="min-h-14 rounded-[16px] bg-navy px-3 text-[15px] font-semibold text-white dark:bg-gold dark:text-navy" onClick={() => go("/app/report-issue")}>
+        <button className="min-h-14 rounded-[16px] bg-navy px-3 text-[15px] font-semibold text-white" onClick={() => go("/app/report-issue")}>
           Report issue
         </button>
         <button className="min-h-14 rounded-[16px] bg-surface px-3 text-[15px] font-semibold" onClick={() => go("/app/availability")}>

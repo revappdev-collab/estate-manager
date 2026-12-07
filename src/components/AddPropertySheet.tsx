@@ -45,7 +45,7 @@ export function AddPropertySheet({ open, onClose }: { open: boolean; onClose: ()
               type="button"
               aria-pressed={form.kind === kind}
               onClick={() => setForm({ ...form, kind })}
-              className={cn("min-h-9 rounded-full px-3 text-[15px]", form.kind === kind ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-fill")}
+              className={cn("min-h-9 rounded-full px-3 text-[15px]", form.kind === kind ? "bg-navy text-white" : "bg-fill")}
             >
               {kind}
             </button>

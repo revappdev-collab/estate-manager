@@ -59,7 +59,7 @@ export function PropertyDetailScreen({ id }: { id: string }) {
       </Hero>
       <div className="flex gap-2 overflow-x-auto px-4 py-3">
         {(["Overview", "Tasks", "Maintenance", "Inventory", "Documents", "Staff", "Events"] as const).map((item) => (
-          <button key={item} onClick={() => setTab(item)} className={`min-h-9 shrink-0 rounded-full px-3 text-[15px] ${tab === item ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-fill"}`}>{item}</button>
+          <button key={item} onClick={() => setTab(item)} className={`min-h-9 shrink-0 rounded-full px-3 text-[15px] ${tab === item ? "bg-navy text-white" : "bg-fill"}`}>{item}</button>
         ))}
       </div>
       <div className="px-4">
@@ -392,7 +392,7 @@ export function ShoppingDetailScreen({ id }: { id: string }) {
       </div>
       <div className="mt-3 flex gap-2">
         <input aria-label="Add item" value={item} onChange={(e) => setItem(e.target.value)} placeholder="Add an item" className="h-12 flex-1 rounded-[14px] bg-surface px-3" />
-        <button className="h-12 rounded-[14px] bg-navy px-4 text-white dark:bg-gold dark:text-navy" onClick={() => { dispatch({ type: "shopping-item", listId: list.id, actorId: me.id, item: { id: uid("si"), name: item.trim() || "Item", qty: 1, unit: "each", status: "to_buy", requestedBy: me.id } }); setItem(""); }}>Add</button>
+        <button className="h-12 rounded-[14px] bg-navy px-4 text-white" onClick={() => { dispatch({ type: "shopping-item", listId: list.id, actorId: me.id, item: { id: uid("si"), name: item.trim() || "Item", qty: 1, unit: "each", status: "to_buy", requestedBy: me.id } }); setItem(""); }}>Add</button>
       </div>
       <div className="mt-3">
         <label className="flex min-h-12 items-center justify-center rounded-[14px] bg-surface text-[17px]">
@@ -478,7 +478,7 @@ export function VendorListScreen() {
   return (
     <Page back large title="Vendor log" subtitle={me.role === "manager" ? "Internal directory" : "Read only"} trailing={me.role === "manager" ? <button className="text-[17px] text-gold-text" onClick={() => go("/app/vendors/new")}>Add</button> : undefined}>
       <div className="mb-3 flex gap-2 overflow-x-auto">
-        {cats.map((c) => <button key={c} onClick={() => setCat(c)} className={`min-h-9 shrink-0 rounded-full px-3 text-[15px] ${cat === c ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-fill"}`}>{c}</button>)}
+        {cats.map((c) => <button key={c} onClick={() => setCat(c)} className={`min-h-9 shrink-0 rounded-full px-3 text-[15px] ${cat === c ? "bg-navy text-white" : "bg-fill"}`}>{c}</button>)}
       </div>
       <div className="space-y-3">
         {list.map((v) => (

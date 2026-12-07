@@ -37,7 +37,7 @@ export function InboxScreen() {
       <Segmented label="When" value={tab} onChange={setTab} options={[{ value: "all", label: "All" }, { value: "today", label: "Today" }, { value: "earlier", label: "Earlier" }]} />
       <div className="mt-3 flex gap-2 overflow-x-auto">
         {(["all", "assignment", "mention", "alert", "approval", "weather"] as const).map((k) => (
-          <button key={k} onClick={() => setKind(k)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[13px]", kind === k ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-fill")}>{k === "all" ? "All types" : NOTICE_LABEL[k]}</button>
+          <button key={k} onClick={() => setKind(k)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[13px]", kind === k ? "bg-navy text-white" : "bg-fill")}>{k === "all" ? "All types" : NOTICE_LABEL[k]}</button>
         ))}
       </div>
       <div className="mt-4">
@@ -175,7 +175,7 @@ export function ChatScreen({ id }: { id: string }) {
         }}
       >
         <input aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} placeholder="Message" className="h-12 flex-1 rounded-[14px] bg-surface px-3 text-[17px]" />
-        <button className="h-12 rounded-[14px] bg-navy px-4 font-semibold text-white dark:bg-gold dark:text-navy" type="submit">Send</button>
+        <button className="h-12 rounded-[14px] bg-navy px-4 font-semibold text-white" type="submit">Send</button>
       </form>
     </Page>
   );
@@ -207,7 +207,7 @@ export function CalendarScreen() {
           {cells.map((cell, i) => {
             const dots = cell ? events.filter((e) => dayKey(e.start) === cell.key).length : 0;
             return (
-              <button key={i} disabled={!cell} onClick={() => cell && setSelected(cell.key)} className={cn("h-11 rounded-[10px] text-[15px] tabular", cell?.key === selected && "bg-navy text-white dark:bg-gold dark:text-navy", cell?.key === todayKey() && cell.key !== selected && "text-gold-text")}>
+              <button key={i} disabled={!cell} onClick={() => cell && setSelected(cell.key)} className={cn("h-11 rounded-[10px] text-[15px] tabular", cell?.key === selected && "bg-navy text-white", cell?.key === todayKey() && cell.key !== selected && "text-gold-text")}>
                 {cell?.day}
                 {dots > 0 && <span className="mx-auto mt-0.5 block h-1 w-1 rounded-full bg-gold" />}
               </button>
@@ -218,7 +218,7 @@ export function CalendarScreen() {
       {mode === "week" && (
         <div className="mt-3 flex gap-2 overflow-x-auto">
           {weekKeys.map((key) => (
-            <button key={key} onClick={() => setSelected(key)} className={cn("min-h-14 min-w-14 rounded-[14px] px-2", selected === key ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-surface")}>
+            <button key={key} onClick={() => setSelected(key)} className={cn("min-h-14 min-w-14 rounded-[14px] px-2", selected === key ? "bg-navy text-white" : "bg-surface")}>
               <span className="block text-[13px]">{key.slice(8)}</span>
               <span className="block text-[12px]">{events.filter((e) => dayKey(e.start) === key).length}</span>
             </button>
@@ -330,7 +330,7 @@ export function EventFormScreen() {
 
 function MenuIcon({ icon: Icon }: { icon: LucideIcon }) {
   return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-navy text-gold dark:bg-gold dark:text-navy">
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-navy text-gold">
       <Icon size={16} strokeWidth={2.25} />
     </span>
   );
@@ -547,7 +547,7 @@ export function SearchScreen() {
       <SearchField value={q} onChange={setQ} placeholder="Tasks, houses, documents" />
       <div className="mt-3 flex gap-2 overflow-x-auto">
         {(["all", "tasks", "properties", "documents", "vendors", "inventory"] as const).map((k) => (
-          <button key={k} onClick={() => setKind(k)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[15px] capitalize", kind === k ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-fill")}>{k}</button>
+          <button key={k} onClick={() => setKind(k)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[15px] capitalize", kind === k ? "bg-navy text-white" : "bg-fill")}>{k}</button>
         ))}
       </div>
       {phase.phase === "loading" && <div className="mt-4"><SkeletonList /></div>}

@@ -92,10 +92,10 @@ export function TaskListScreen() {
               key={item.value}
               aria-pressed={on}
               onClick={() => setFilter(item.value)}
-              className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold", on ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-surface ring-1 ring-line")}
+              className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold", on ? "bg-navy text-white" : "bg-surface ring-1 ring-line")}
             >
               {item.label}
-              <span className={cn("tabular", on ? "text-white/70 dark:text-navy/70" : "text-soft")}>{count(item.value)}</span>
+              <span className={cn("tabular", on ? "text-white/70" : "text-soft")}>{count(item.value)}</span>
             </button>
           );
         })}
@@ -198,7 +198,7 @@ function Choice({ on, children, onClick }: { on: boolean; children: ReactNode; o
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={cn("min-h-11 rounded-full px-4 text-[15px] font-semibold", on ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-surface")}
+      className={cn("min-h-11 rounded-full px-4 text-[15px] font-semibold", on ? "bg-navy text-white" : "bg-surface")}
     >
       {children}
     </button>
@@ -295,7 +295,7 @@ export function TaskCreateScreen() {
                   type="button"
                   aria-pressed={priority === item}
                   onClick={() => setPriority(item)}
-                  className={cn("min-h-14 rounded-[16px] text-[17px] font-semibold capitalize", priority === item ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-surface")}
+                  className={cn("min-h-14 rounded-[16px] text-[17px] font-semibold capitalize", priority === item ? "bg-navy text-white" : "bg-surface")}
                 >
                   {item}
                 </button>
@@ -320,12 +320,12 @@ export function TaskCreateScreen() {
                     setPropertyId(p.id);
                     setAssignees([]);
                   }}
-                  className={cn("flex min-h-16 w-full items-center gap-3 rounded-[16px] px-3 text-left", on ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-surface")}
+                  className={cn("flex min-h-16 w-full items-center gap-3 rounded-[16px] px-3 text-left", on ? "bg-navy text-white" : "bg-surface")}
                 >
                   <Photo name={p.image} alt="" className="h-12 w-12 rounded-[12px]" />
                   <span className="min-w-0">
                     <span className="block text-[17px] font-semibold">{p.name}</span>
-                    <span className={cn("block text-[13px]", on ? "text-white/75 dark:text-navy/70" : "text-soft")}>{p.city}</span>
+                    <span className={cn("block text-[13px]", on ? "text-white/75" : "text-soft")}>{p.city}</span>
                   </span>
                 </button>
               );
@@ -356,12 +356,12 @@ export function TaskCreateScreen() {
                 type="button"
                 aria-pressed={on}
                 onClick={() => setAssignees((list) => (on ? list.filter((id) => id !== p.id) : [...list, p.id]))}
-                className={cn("flex min-h-16 w-full items-center gap-3 rounded-[16px] px-3 text-left", on ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-surface")}
+                className={cn("flex min-h-16 w-full items-center gap-3 rounded-[16px] px-3 text-left", on ? "bg-navy text-white" : "bg-surface")}
               >
                 <Avatar name={fullName(p)} src={p.avatar} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] font-semibold">{fullName(p)}</span>
-                  <span className={cn("block text-[13px]", on ? "text-white/75 dark:text-navy/70" : "text-soft")}>{p.title}{avail ? ` · ${avail.state}` : ""}</span>
+                  <span className={cn("block text-[13px]", on ? "text-white/75" : "text-soft")}>{p.title}{avail ? ` · ${avail.state}` : ""}</span>
                 </span>
                 <span className="text-[15px] font-semibold">{on ? "Added" : "Add"}</span>
               </button>
@@ -470,7 +470,7 @@ export function TaskCreateScreen() {
               </div>
               <button
                 type="button"
-                className="mt-3 h-12 shrink-0 rounded-[14px] bg-navy px-4 text-[15px] font-semibold text-white dark:bg-gold dark:text-navy"
+                className="mt-3 h-12 shrink-0 rounded-[14px] bg-navy px-4 text-[15px] font-semibold text-white"
                 onClick={() => {
                   const next = draft.trim() || "Step";
                   setChecks((list) => (list.includes(next) ? list : [...list, next]));
@@ -659,7 +659,7 @@ export function TaskDetailScreen({ id }: { id: string }) {
                 onClick={() => dispatch({ type: "toggle-check", taskId: task.id, checkId: c.id, actorId: me.id })}
                 className={cn("flex min-h-16 w-full items-center gap-3 border-b border-line px-4 text-left last:border-b-0", current && "bg-gold-soft/60")}
               >
-                <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold", c.done ? "bg-success text-white" : current ? "bg-navy text-white dark:bg-gold dark:text-navy" : "bg-fill text-soft")}>
+                <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold", c.done ? "bg-success text-white" : current ? "bg-navy text-white" : "bg-fill text-soft")}>
                   {c.done ? "✓" : i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -699,7 +699,7 @@ export function TaskDetailScreen({ id }: { id: string }) {
         </Group>
         <div className="mt-2 flex gap-2">
           <input aria-label="Comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a note. Use @Maria to mention someone." className="h-12 min-w-0 flex-1 rounded-[14px] border border-line bg-surface px-3 text-[17px]" />
-          <button className="h-12 rounded-[14px] bg-navy px-4 font-semibold text-white dark:bg-gold dark:text-navy" onClick={() => { dispatch({ type: "comment", taskId: task.id, authorId: me.id, body: comment.trim() || "Note" }); setComment(""); pushToast("Comment sent"); }}>Send</button>
+          <button className="h-12 rounded-[14px] bg-navy px-4 font-semibold text-white" onClick={() => { dispatch({ type: "comment", taskId: task.id, authorId: me.id, body: comment.trim() || "Note" }); setComment(""); pushToast("Comment sent"); }}>Send</button>
         </div>
       </Section>
 
