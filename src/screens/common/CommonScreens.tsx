@@ -1,9 +1,12 @@
 import { Bell, BookOpen, Building2, CalendarClock, Camera, ClipboardList, CloudSun, FileText, KeyRound, type LucideIcon, MessageCircle, Package, ScrollText, Search, Shield, ShoppingBag, Siren, Store, Users, Wine, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Avatar, Button, EmptyState, ErrorState, Field, Group, Page, Row, SearchField, Section, Segmented, Sheet, SkeletonList, Switch, useGo, usePhase } from "@/components/ios/ui";
+import { Avatar, Banner, Button, EmptyState, ErrorState, Field, Group, Page, Row, SearchField, Section, Segmented, Sheet, SkeletonList, Switch, useGo, usePhase } from "@/components/ios/ui";
 import { dayKey, dayLabel, ESTATE_MONTH, ESTATE_YEAR, fullName, monthMatrix, todayKey, uid, usDate, usTime } from "@/lib/format";
 import { haptic } from "@/lib/haptic";
-import type { EstateEvent, NoticeType } from "@/mock/types";
+import { buildIcs, downloadIcs, type IcsEntry } from "@/lib/ics";
+import { maintenanceState } from "@/lib/maintenance";
+import { projectOccurrences } from "@/lib/recurrence";
+import type { Data, EstateEvent, NoticeType, Person } from "@/mock/types";
 import { roleLabel } from "@/lib/store";
 import { useEstate } from "../useEstate";
 import { cn } from "@/lib/utils";
@@ -18,6 +21,7 @@ const NOTICE_LABEL: Record<NoticeType, string> = {
   low_stock: "Low stock",
   weather: "Weather",
   approval: "Approval",
+  reminder: "Reminder",
 };
 
 export function InboxScreen() {
@@ -36,7 +40,7 @@ export function InboxScreen() {
     <Page large title="Inbox" subtitle={unread ? `${unread} unread` : "You are up to date"} trailing={<button className="text-[15px] text-gold-text" onClick={() => dispatch({ type: "read-all", personId: me.id })}>Mark all read</button>}>
       <Segmented label="When" value={tab} onChange={setTab} options={[{ value: "all", label: "All" }, { value: "today", label: "Today" }, { value: "earlier", label: "Earlier" }]} />
       <div className="mt-3 flex gap-2 overflow-x-auto">
-        {(["all", "assignment", "mention", "alert", "approval", "weather"] as const).map((k) => (
+        {(["all", "assignment", "mention", "reminder", "alert", "approval", "weather"] as const).map((k) => (
           <button key={k} onClick={() => setKind(k)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[13px]", kind === k ? "bg-navy text-white" : "bg-fill")}>{k === "all" ? "All types" : NOTICE_LABEL[k]}</button>
         ))}
       </div>
@@ -181,19 +185,110 @@ export function ChatScreen({ id }: { id: string }) {
   );
 }
 
+type CalendarKind = "event" | "task" | "maintenance";
+
+type CalendarEntry = {
+  id: string;
+  kind: CalendarKind;
+  title: string;
+  start: string;
+  end?: string;
+  propertyId: string;
+  location: string;
+  detail: string;
+  href: string;
+  projected?: boolean;
+  overdue?: boolean;
+};
+
+const KIND_LABEL: Record<CalendarKind, string> = { event: "Event", task: "Task due", maintenance: "Maintenance" };
+const MONTH_FIRST = `${ESTATE_YEAR}-${String(ESTATE_MONTH + 1).padStart(2, "0")}-01`;
+const MONTH_LAST = `${ESTATE_YEAR}-${String(ESTATE_MONTH + 1).padStart(2, "0")}-31`;
+
+/** Everything with a date for this person: events, task due dates, and scheduled maintenance, with recurring series projected across the month. */
+function calendarEntries(data: Data, me: Person, propertyId: string): CalendarEntry[] {
+  const inScope = (pid: string) => me.propertyIds.includes(pid) && (propertyId === "all" || pid === propertyId);
+  const propertyName = (pid: string) => data.properties.find((p) => p.id === pid)?.name ?? "Property";
+  const out: CalendarEntry[] = [];
+  for (const e of data.events) {
+    if (!inScope(e.propertyId)) continue;
+    if (!(me.role === "manager" || e.recipientIds.includes(me.id) || e.createdBy === me.id)) continue;
+    out.push({ id: e.id, kind: "event", title: e.title, start: e.start, end: e.end, propertyId: e.propertyId, location: e.location, detail: e.detail, href: `/app/events/${e.id}` });
+  }
+  for (const t of data.tasks) {
+    if (!inScope(t.propertyId) || t.closed) continue;
+    if (me.role === "staff" && !t.assigneeIds.includes(me.id)) continue;
+    const base = { kind: "task" as const, title: t.title, propertyId: t.propertyId, location: `${propertyName(t.propertyId)} · ${t.room}`, detail: t.description, href: `/app/tasks/${t.id}` };
+    out.push({ ...base, id: t.id, start: t.due, overdue: Date.parse(t.due) < Date.parse(`${todayKey()}T16:00:00.000Z`) });
+    if (t.schedule) {
+      for (const when of projectOccurrences(t.due, t.schedule, MONTH_FIRST, MONTH_LAST)) out.push({ ...base, id: `${t.id}@${when}`, start: when, projected: true });
+    }
+  }
+  for (const w of data.workOrders) {
+    if (!inScope(w.propertyId) || !w.scheduled) continue;
+    const state = maintenanceState(w);
+    if (state === "completed") continue;
+    const vendor = data.vendors.find((v) => v.id === w.vendorId)?.name ?? "In-house";
+    const base = { kind: "maintenance" as const, title: w.title, propertyId: w.propertyId, location: `${propertyName(w.propertyId)} · ${w.asset}`, detail: `${vendor}. ${w.notes}`, href: `/app/maintenance/${w.id}` };
+    out.push({ ...base, id: w.id, start: w.scheduled, overdue: state === "overdue" });
+    if (w.schedule) {
+      for (const when of projectOccurrences(w.scheduled, w.schedule, MONTH_FIRST, MONTH_LAST)) out.push({ ...base, id: `${w.id}@${when}`, start: when, projected: true });
+    }
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+function toIcs(entries: CalendarEntry[]): IcsEntry[] {
+  return entries.filter((e) => !e.projected).map((e) => ({ id: e.id, title: `${KIND_LABEL[e.kind]}: ${e.title}`, start: e.start, end: e.end, location: e.location, description: e.detail }));
+}
+
+/** Outlook and Gmail accept the exported .ics file today; a live two-way connection is reserved for the integration phase. */
+export function CalendarSyncSheet({ open, onClose, entries, filename }: { open: boolean; onClose: () => void; entries: IcsEntry[]; filename: string }) {
+  const { pushToast } = useEstate();
+  const [copied, setCopied] = useState(false);
+  const run = async (target: string) => {
+    const text = buildIcs(entries);
+    const ok = downloadIcs(filename, text);
+    if (!ok) {
+      await navigator.clipboard?.writeText(text);
+      setCopied(true);
+    }
+    pushToast(ok ? `Calendar file ready for ${target}` : "Copied the calendar file", ok ? "Open the download to import it." : "Paste it into a .ics file to import.");
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Outlook and Gmail">
+      <p className="text-[15px] text-soft">{entries.length} {entries.length === 1 ? "entry" : "entries"} export as a standard calendar file. Import it in Outlook, Google Calendar, or Apple Calendar.</p>
+      <div className="mt-3 space-y-2">
+        <Button onClick={() => void run("Outlook")}>Export for Outlook</Button>
+        <Button onClick={() => void run("Gmail")}>Export for Google Calendar</Button>
+      </div>
+      <div className="mt-4">
+        <Banner>Live two-way sync with Outlook and Gmail accounts is planned for the integration phase. Nothing technical stands in its way.</Banner>
+      </div>
+      {copied && <p className="mt-2 text-[13px] text-soft">The file text is on the clipboard.</p>}
+    </Sheet>
+  );
+}
+
 export function CalendarScreen() {
   const { data, me, property, session } = useEstate();
   const go = useGo();
   const [mode, setMode] = useState<"month" | "week" | "agenda">("month");
   const [propertyId, setPropertyId] = useState(session.activePropertyId);
   const [selected, setSelected] = useState(todayKey());
+  const [kind, setKind] = useState<"all" | CalendarKind>("all");
+  const [sync, setSync] = useState(false);
   if (!me) return null;
   const cells = monthMatrix(ESTATE_YEAR, ESTATE_MONTH);
-  const events = data.events.filter((e) => (propertyId === "all" || e.propertyId === propertyId) && (me.role === "manager" || e.recipientIds.includes(me.id) || e.createdBy === me.id));
+  const all = calendarEntries(data, me, propertyId);
+  const entries = kind === "all" ? all : all.filter((e) => e.kind === kind);
   const weekKeys = ["2026-11-08", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14"];
-  const shown = mode === "week" ? events.filter((e) => weekKeys.includes(dayKey(e.start))) : mode === "agenda" ? events : events.filter((e) => dayKey(e.start) === selected);
+  const shown = mode === "week" ? entries.filter((e) => weekKeys.includes(dayKey(e.start))) : mode === "agenda" ? entries : entries.filter((e) => dayKey(e.start) === selected);
+  const overdue = all.filter((e) => e.overdue && e.kind === "maintenance").length;
+  const dot: Record<CalendarKind, string> = { event: "bg-gold", task: "bg-info", maintenance: "bg-warning" };
   return (
-    <Page large title="Calendar" trailing={<button className="text-[17px] text-gold-text" onClick={() => go("/app/events/new")}>Add</button>}>
+    <Page large title="Calendar" subtitle="Events, task due dates, and maintenance" trailing={<button className="text-[17px] text-gold-text" onClick={() => go("/app/events/new")}>Add</button>}>
       <Segmented label="Calendar mode" value={mode} onChange={setMode} options={[{ value: "month", label: "Month" }, { value: "week", label: "Week" }, { value: "agenda", label: "Agenda" }]} />
       <label className="mt-3 block text-[13px] text-soft">Property
         <select aria-label="Property filter" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className="mt-1 h-11 w-full rounded-[12px] bg-surface px-3 text-[17px]">
@@ -201,15 +296,26 @@ export function CalendarScreen() {
           {data.properties.filter((p) => me.propertyIds.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </label>
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        {(["all", "event", "task", "maintenance"] as const).map((k) => (
+          <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold", kind === k ? "bg-navy text-white" : "bg-fill")}>
+            {k !== "all" && <span className={cn("h-2 w-2 rounded-full", dot[k])} />}
+            {k === "all" ? "Everything" : k === "event" ? "Events" : k === "task" ? "Tasks" : "Maintenance"}
+          </button>
+        ))}
+      </div>
+      {overdue > 0 && kind !== "event" && kind !== "task" && <div className="mt-3"><Banner tone="warning">{overdue === 1 ? "One maintenance item is overdue." : `${overdue} maintenance items are overdue.`} <button className="font-semibold underline" onClick={() => go("/app/maintenance")}>Open maintenance</button></Banner></div>}
       {mode === "month" && (
         <div className="mt-3 grid grid-cols-7 gap-1 text-center">
           {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <span key={`${d}${i}`} className="text-[13px] text-soft">{d}</span>)}
           {cells.map((cell, i) => {
-            const dots = cell ? events.filter((e) => dayKey(e.start) === cell.key).length : 0;
+            const kinds = cell ? [...new Set(entries.filter((e) => dayKey(e.start) === cell.key).map((e) => e.kind))] : [];
             return (
-              <button key={i} disabled={!cell} onClick={() => cell && setSelected(cell.key)} className={cn("h-11 rounded-[10px] text-[15px] tabular", cell?.key === selected && "bg-navy text-white", cell?.key === todayKey() && cell.key !== selected && "text-gold-text")}>
+              <button key={i} disabled={!cell} onClick={() => cell && setSelected(cell.key)} className={cn("h-12 rounded-[10px] text-[15px] tabular", cell?.key === selected && "bg-navy text-white", cell?.key === todayKey() && cell.key !== selected && "text-gold-text")}>
                 {cell?.day}
-                {dots > 0 && <span className="mx-auto mt-0.5 block h-1 w-1 rounded-full bg-gold" />}
+                <span className="mx-auto mt-0.5 flex h-1.5 justify-center gap-0.5">
+                  {kinds.map((k) => <span key={k} className={cn("h-1.5 w-1.5 rounded-full", dot[k])} />)}
+                </span>
               </button>
             );
           })}
@@ -220,19 +326,29 @@ export function CalendarScreen() {
           {weekKeys.map((key) => (
             <button key={key} onClick={() => setSelected(key)} className={cn("min-h-14 min-w-14 rounded-[14px] px-2", selected === key ? "bg-navy text-white" : "bg-surface")}>
               <span className="block text-[13px]">{key.slice(8)}</span>
-              <span className="block text-[12px]">{events.filter((e) => dayKey(e.start) === key).length}</span>
+              <span className="block text-[12px]">{entries.filter((e) => dayKey(e.start) === key).length}</span>
             </button>
           ))}
         </div>
       )}
       <div className="mt-4">
         <Group>
-          {(mode === "week" ? events.filter((e) => weekKeys.includes(dayKey(e.start))) : shown).length === 0 && <Row title="No events" subtitle="Add a household visit or a vendor arrival." />}
-          {(mode === "week" ? events.filter((e) => weekKeys.includes(dayKey(e.start))) : shown).map((e) => (
-            <Row key={e.id} title={e.title} subtitle={`${dayLabel(e.start)} ${usTime(e.start)} · ${property(e.propertyId)?.name}`} onClick={() => go(`/app/events/${e.id}`)} />
+          {shown.length === 0 && <Row title="Nothing here" subtitle="Add an event, or schedule a task or maintenance for this day." />}
+          {shown.map((e) => (
+            <Row
+              key={e.id}
+              leading={<span className={cn("mt-2 h-2.5 w-2.5 shrink-0 rounded-full", dot[e.kind])} />}
+              title={e.title}
+              subtitle={`${KIND_LABEL[e.kind]}${e.projected ? " · repeats" : ""}${e.overdue ? " · overdue" : ""} · ${dayLabel(e.start)} ${usTime(e.start)} · ${property(e.propertyId)?.name}`}
+              onClick={() => go(e.href)}
+            />
           ))}
         </Group>
       </div>
+      <button className="mt-4 min-h-11 w-full rounded-[14px] border border-line bg-surface text-[17px] font-semibold text-gold-text" onClick={() => setSync(true)}>
+        Send to Outlook or Gmail
+      </button>
+      <CalendarSyncSheet open={sync} onClose={() => setSync(false)} entries={toIcs(entries)} filename="estate-calendar.ics" />
     </Page>
   );
 }
@@ -240,10 +356,12 @@ export function CalendarScreen() {
 export function EventDetailScreen({ id }: { id: string }) {
   const { data, property, name } = useEstate();
   const go = useGo();
+  const [sync, setSync] = useState(false);
   const event = data.events.find((e) => e.id === id);
   if (!event) return <Page back title="Event"><EmptyState image="empty-tasks" title="Event unavailable" body="This event is no longer on the calendar." /></Page>;
   return (
-    <Page back title="Event">
+    <Page back title="Event" trailing={<button className="text-[17px] text-gold-text" onClick={() => setSync(true)}>Export</button>}>
+      <CalendarSyncSheet open={sync} onClose={() => setSync(false)} entries={[{ id: event.id, title: event.title, start: event.start, end: event.end, location: event.location, description: event.detail }]} filename={`${event.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.ics`} />
       <p className="text-[13px] uppercase tracking-wide text-gold-text">{event.type}</p>
       <h1 className="mt-1 text-[28px] font-bold">{event.title}</h1>
       <p className="mt-2 text-[17px]">{event.detail}</p>

@@ -54,6 +54,16 @@ export type Comment = { id: string; authorId: string; body: string; at: string }
 
 export type HistoryItem = { id: string; at: string; actorId: string; text: string };
 
+export type Recurrence = {
+  repeat: "daily" | "weekly" | "monthly" | "custom";
+  every: number;
+  unit: "days" | "weeks" | "months";
+  weekdays: string[];
+  ends: "never" | "after" | "on";
+  afterCount?: number;
+  endDate?: string;
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -68,6 +78,10 @@ export type Task = {
   start: string;
   reminder?: string;
   recurring?: string;
+  schedule?: Recurrence;
+  seriesId?: string;
+  occurrence?: number;
+  completedAt?: string;
   checklist: ChecklistItem[];
   comments: Comment[];
   photos: string[];
@@ -112,6 +126,13 @@ export type WorkOrder = {
   status: WorkStatus;
   cost: number;
   scheduled?: string;
+  recurring?: string;
+  schedule?: Recurrence;
+  seriesId?: string;
+  occurrence?: number;
+  reminder?: string;
+  completedAt?: string;
+  createdBy?: string;
   beforePhoto?: string;
   afterPhoto?: string;
   invoice?: string;
@@ -180,7 +201,8 @@ export type NoticeType =
   | "alert"
   | "low_stock"
   | "weather"
-  | "approval";
+  | "approval"
+  | "reminder";
 
 export type Notice = {
   id: string;

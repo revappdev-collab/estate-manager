@@ -103,5 +103,8 @@ export function monthMatrix(year: number, month: number) {
   return cells;
 }
 
+/** The fixed estate clock, 4:00 PM on Nov 11, 2026 in New York. Status and reminders are judged against it. */
+export const ESTATE_NOW = "2026-11-11T16:00:00.000Z";
+
 export const ESTATE_YEAR = 2026;
 export const ESTATE_MONTH = 10;

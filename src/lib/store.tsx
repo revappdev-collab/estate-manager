@@ -20,7 +20,7 @@ type Session = {
   recentSearches: string[];
 };
 
-const KEY = "em-estate-v1";
+const KEY = "em-estate-v2";
 
 const DEFAULT_NOTIF: Record<string, boolean> = {
   Assignments: true,
@@ -32,6 +32,7 @@ const DEFAULT_NOTIF: Record<string, boolean> = {
   "Low stock": true,
   Weather: true,
   Approvals: true,
+  Reminders: true,
 };
 
 const defaultSession = (): Session => ({

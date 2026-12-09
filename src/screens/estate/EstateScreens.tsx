@@ -1,12 +1,46 @@
 import { useState } from "react";
 import { AddPropertySheet } from "@/components/AddPropertySheet";
 import { Banner, Button, EmptyState, Field, Group, Hero, Locked, Page, Photo, PriorityChip, ProgressBar, Row, SearchField, Section, Segmented, ShareSheet, StatusChip, Timeline, useGo } from "@/components/ios/ui";
-import { dayLabel, fullName, money, uid, usDate, usDateTime } from "@/lib/format";
+import { dayLabel, fullName, money, todayKey, uid, usDate, usDateTime } from "@/lib/format";
 import { haptic } from "@/lib/haptic";
-import type { Document, InventoryItem, Priority, Vendor, WorkStatus } from "@/mock/types";
+import { maintenanceState, type MaintenanceState } from "@/lib/maintenance";
+import { describeSchedule, emptyDraft, fromRecurrence, nextOccurrence, toRecurrence } from "@/lib/recurrence";
+import { RecurrenceFields, ReminderChips } from "@/components/RecurrenceFields";
+import type { Document, InventoryItem, Priority, Vendor, WorkOrder, WorkStatus } from "@/mock/types";
 import { useEstate } from "../useEstate";
 
 const WORK_FLOW: WorkStatus[] = ["requested", "contacted", "scheduled", "in_progress", "completed", "closed"];
+const MAINT_LABEL: Record<MaintenanceState, string> = { overdue: "Overdue", upcoming: "Upcoming", unscheduled: "Not yet scheduled", completed: "Completed" };
+const DATE_INPUT = "mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink";
+
+function toDateKey(iso?: string) {
+  return iso ? iso.slice(0, 10) : "";
+}
+
+function toTimeKey(iso?: string) {
+  if (!iso) return "09:00";
+  const d = new Date(iso);
+  return `${String((d.getUTCHours() + 19) % 24).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+function estateIso(date: string, time: string) {
+  const [year, month, day] = (date || todayKey()).split("-").map(Number);
+  const [hour, minute] = (time || "09:00").split(":").map(Number);
+  const value = new Date(Date.UTC(year, (month || 1) - 1, day || 1, (hour || 9) + 5, minute || 0));
+  return Number.isNaN(value.getTime()) ? new Date().toISOString() : value.toISOString();
+}
+
+function maintenanceSubtitle(w: WorkOrder) {
+  const state = maintenanceState(w);
+  const when = w.scheduled ? (state === "overdue" ? `Was due ${usDate(w.scheduled)}` : state === "completed" ? `Done ${usDate(w.completedAt ?? w.scheduled)}` : `Due ${dayLabel(w.scheduled)}`) : "No date yet";
+  return `${when} · ${w.status.replaceAll("_", " ")}${w.recurring ? " · repeats" : ""}`;
+}
+
+/** Low-stock items not yet waiting on an open shopping list. */
+function suggestedRestock(data: { inventory: InventoryItem[]; shopping: { items: { inventoryId?: string; status: string }[] }[] }, propertyIds: string[]) {
+  const queued = new Set(data.shopping.flatMap((s) => s.items.filter((i) => i.status === "to_buy" && i.inventoryId).map((i) => i.inventoryId!)));
+  return data.inventory.filter((i) => propertyIds.includes(i.propertyId) && i.qty < i.min && !queued.has(i.id));
+}
 
 export function PropertyListScreen() {
   const { data, me } = useEstate();
@@ -82,7 +116,7 @@ export function PropertyDetailScreen({ id }: { id: string }) {
         )}
         {tab === "Maintenance" && (
           <Group>
-            {data.workOrders.filter((w) => w.propertyId === id).map((w) => <Row key={w.id} title={w.title} subtitle={w.status.replace("_", " ")} onClick={() => go(`/app/maintenance/${w.id}`)} />)}
+            {data.workOrders.filter((w) => w.propertyId === id).map((w) => <Row key={w.id} title={w.title} subtitle={maintenanceSubtitle(w)} onClick={() => go(`/app/maintenance/${w.id}`)} />)}
           </Group>
         )}
         {tab === "Inventory" && (
@@ -153,13 +187,125 @@ export function MaintenanceListScreen() {
   const { data, me } = useEstate();
   const go = useGo();
   if (!me) return null;
+  const orders = data.workOrders.filter((w) => me.propertyIds.includes(w.propertyId));
+  const byTime = (a: WorkOrder, b: WorkOrder) => (a.scheduled ?? "9").localeCompare(b.scheduled ?? "9");
+  const groups: MaintenanceState[] = ["overdue", "upcoming", "unscheduled", "completed"];
+  const overdue = orders.filter((w) => maintenanceState(w) === "overdue").length;
+  const upcoming = orders.filter((w) => maintenanceState(w) === "upcoming").length;
   return (
-    <Page back large title="Maintenance">
-      <Group>
-        {data.workOrders.filter((w) => me.propertyIds.includes(w.propertyId)).map((w) => (
-          <Row key={w.id} title={w.title} subtitle={`${w.status.replaceAll("_", " ")} · ${money(w.cost)}`} onClick={() => go(`/app/maintenance/${w.id}`)} />
-        ))}
-      </Group>
+    <Page
+      back
+      large
+      title="Maintenance"
+      subtitle={`${upcoming} upcoming · ${overdue} overdue`}
+      trailing={me.role === "manager" ? <button className="text-[17px] text-gold-text" onClick={() => go("/app/maintenance/new")}>Schedule</button> : undefined}
+    >
+      {overdue > 0 && <div className="mb-3"><Banner tone="warning">{overdue === 1 ? "One maintenance item is past its date." : `${overdue} maintenance items are past their dates.`}</Banner></div>}
+      {groups.map((state) => {
+        const list = orders.filter((w) => maintenanceState(w) === state).sort(byTime);
+        if (list.length === 0) return null;
+        return (
+          <Section key={state} title={MAINT_LABEL[state]}>
+            <Group>
+              {list.map((w) => (
+                <Row key={w.id} title={w.title} subtitle={`${maintenanceSubtitle(w)} · ${money(w.cost)}`} onClick={() => go(`/app/maintenance/${w.id}`)} />
+              ))}
+            </Group>
+          </Section>
+        );
+      })}
+      {orders.length === 0 && <EmptyState image="empty-tasks" title="No maintenance on file" body="Schedule preventive maintenance to see it here and on the calendar." />}
+    </Page>
+  );
+}
+
+export function MaintenanceFormScreen() {
+  const { data, me, dispatch, pushToast } = useEstate();
+  const go = useGo();
+  const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const existing = data.workOrders.find((w) => w.id === params.get("id"));
+  const [title, setTitle] = useState(existing?.title ?? "");
+  const [asset, setAsset] = useState(existing?.asset ?? "");
+  const [notes, setNotes] = useState(existing?.notes ?? "");
+  const [propertyId, setPropertyId] = useState(existing?.propertyId ?? me?.propertyIds[0] ?? "main");
+  const [vendorId, setVendorId] = useState(existing?.vendorId ?? "");
+  const [cost, setCost] = useState(String(existing?.cost ?? 0));
+  const [date, setDate] = useState(toDateKey(existing?.scheduled) || todayKey());
+  const [time, setTime] = useState(toTimeKey(existing?.scheduled));
+  const [reminder, setReminder] = useState(existing?.reminder ?? "1 day before");
+  const [sched, setSched] = useState(existing ? fromRecurrence(existing.schedule) : emptyDraft());
+  if (!me || me.role !== "manager") return <Page back title="Maintenance"><Locked title="Only the estate manager schedules maintenance" /></Page>;
+  const vendors = data.vendors.filter((v) => v.propertyIds.includes(propertyId) || v.id === vendorId);
+  const schedule = toRecurrence(sched);
+  const scheduled = estateIso(date, time);
+  const preview = schedule ? nextOccurrence(scheduled, schedule, 1) : undefined;
+  return (
+    <Page back title={existing ? "Edit maintenance" : "Schedule maintenance"}>
+      <div className="space-y-4">
+        <Field label="What needs doing" value={title} onChange={setTitle} helper="For example, annual furnace service or gutter cleaning." />
+        <Field label="Asset or area" value={asset} onChange={setAsset} />
+        <Field label="Notes for the vendor" value={notes} onChange={setNotes} />
+        <label className="block text-[13px] text-soft">Property
+          <select aria-label="Property" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={DATE_INPUT}>
+            {data.properties.filter((p) => me.propertyIds.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <label className="block text-[13px] text-soft">Vendor
+          <select aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className={DATE_INPUT}>
+            <option value="">In-house staff</option>
+            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </label>
+        <Field label="Estimated cost" value={cost} onChange={setCost} />
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-[13px] text-soft">Scheduled date
+            <input aria-label="Scheduled date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={DATE_INPUT} />
+          </label>
+          <label className="block text-[13px] text-soft">Time
+            <input aria-label="Scheduled time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={DATE_INPUT} />
+          </label>
+        </div>
+        <ReminderChips value={reminder} onChange={setReminder} />
+        <RecurrenceFields value={sched} onChange={setSched} />
+        <Group>
+          <Row title={`Scheduled ${usDateTime(scheduled)}`} subtitle={describeSchedule(schedule) ?? "One time"} />
+          {preview && <Row title="Then" subtitle={`${usDate(preview)} · scheduled automatically once this one is completed`} />}
+          <Row title="Calendar" subtitle="Shown on the operational calendar as maintenance" />
+        </Group>
+        <Button
+          onClick={() => {
+            const order: WorkOrder = {
+              id: existing?.id ?? uid("wo"),
+              title: title.trim() || "Maintenance",
+              propertyId,
+              vendorId,
+              asset: asset.trim() || "General",
+              status: existing && existing.status !== "requested" && existing.status !== "contacted" ? existing.status : "scheduled",
+              cost: Number(cost) || 0,
+              scheduled,
+              recurring: describeSchedule(schedule),
+              schedule,
+              reminder: reminder === "None" ? undefined : reminder,
+              notes: notes.trim() || "Scheduled in Estate Manager.",
+              createdBy: existing?.createdBy ?? me.id,
+              seriesId: existing?.seriesId,
+              occurrence: existing?.occurrence,
+              beforePhoto: existing?.beforePhoto,
+              afterPhoto: existing?.afterPhoto,
+              invoice: existing?.invoice,
+              warranty: existing?.warranty,
+              completedAt: existing?.completedAt,
+              history: [{ id: uid("h"), at: new Date().toISOString(), actorId: me.id, text: existing ? `Rescheduled for ${usDateTime(scheduled)}.` : `Scheduled for ${usDateTime(scheduled)}.` }, ...(existing?.history ?? [])],
+            };
+            dispatch({ type: "save-work-order", order, actorId: me.id });
+            haptic("success");
+            pushToast(existing ? "Maintenance updated" : "Maintenance scheduled", "It is on the operational calendar.");
+            go(`/app/maintenance/${order.id}`);
+          }}
+        >
+          {existing ? "Save changes" : "Schedule"}
+        </Button>
+      </div>
     </Page>
   );
 }
@@ -170,11 +316,26 @@ export function WorkOrderScreen({ id }: { id: string }) {
   const order = data.workOrders.find((w) => w.id === id);
   const vendor = data.vendors.find((v) => v.id === order?.vendorId);
   if (!order) return <Page back title="Work order"><EmptyState image="empty-tasks" title="Work order unavailable" body="This work order may belong to another property." /></Page>;
+  const state = maintenanceState(order);
+  const following = order.schedule && order.scheduled ? nextOccurrence(order.scheduled, order.schedule, order.occurrence ?? 1) : undefined;
+  const successor = data.workOrders.find((w) => w.seriesId === (order.seriesId ?? order.id) && (w.occurrence ?? 1) === (order.occurrence ?? 1) + 1);
   return (
-    <Page back title="Work order">
+    <Page back title="Work order" trailing={me?.role === "manager" && state !== "completed" ? <button className="text-[17px] text-gold-text" onClick={() => go(`/app/maintenance/new?id=${order.id}`)}>Edit</button> : undefined}>
       <h1 className="text-[28px] font-bold">{order.title}</h1>
-      <p className="mt-1 text-[15px] text-soft">{order.asset} · {vendor?.name}</p>
-      <div className="mt-3"><StatusChip status={order.status === "completed" ? "completed" : order.status === "closed" ? "closed" : order.status === "in_progress" ? "in_progress" : "acknowledged"} /></div>
+      <p className="mt-1 text-[15px] text-soft">{order.asset} · {vendor?.name ?? "In-house"}</p>
+      <div className="mt-3"><StatusChip status={order.status === "completed" ? "completed" : order.status === "closed" ? "closed" : order.status === "in_progress" ? "in_progress" : state === "overdue" ? "overdue" : "acknowledged"} /></div>
+      {state === "overdue" && <div className="mt-3"><Banner tone="warning">Past its scheduled date of {usDateTime(order.scheduled!)}. Reschedule it or advance the status.</Banner></div>}
+      {state === "upcoming" && <div className="mt-3"><Banner>Upcoming · {dayLabel(order.scheduled!)} at {usDateTime(order.scheduled!).split(" · ")[1]}. It is on the operational calendar.</Banner></div>}
+      <div className="mt-3">
+        <Group>
+          <Row title="Scheduled" subtitle={order.scheduled ? usDateTime(order.scheduled) : "No date yet"} />
+          <Row title="Repeats" subtitle={order.recurring ?? describeSchedule(order.schedule) ?? "One time"} />
+          <Row title="Reminder" subtitle={order.reminder ?? "None"} />
+          {following && state !== "completed" && <Row title="Next service" subtitle={`${usDate(following)} · scheduled automatically when this one is completed`} />}
+          {successor && <Row title="Next service" subtitle={successor.scheduled ? usDate(successor.scheduled) : "Scheduled"} onClick={() => go(`/app/maintenance/${successor.id}`)} />}
+          {order.completedAt && <Row title="Completed" subtitle={usDateTime(order.completedAt)} />}
+        </Group>
+      </div>
       <p className="mt-3 text-[17px]">{order.notes}</p>
       <p className="mt-2 text-[17px] tabular">{money(order.cost)}</p>
       {order.invoice && <p className="text-[15px] text-soft">{order.invoice}</p>}
@@ -208,6 +369,7 @@ export function InventoryListScreen() {
   return (
     <Page back large title="Inventory" trailing={me.role === "manager" ? <button className="text-[17px] text-gold-text" onClick={() => go("/app/inventory/new")}>Add</button> : undefined}>
       <SearchField value={q} onChange={setQ} placeholder="Search stock" />
+      {canEdit && <RestockSuggestions propertyIds={me.propertyIds} />}
       <div className="mt-3">
         {items.length === 0 && <EmptyState image="empty-docs" title="No matching stock" body="Clear the search, or add an item." />}
         <Group>
@@ -221,22 +383,81 @@ export function InventoryListScreen() {
   );
 }
 
+/** Low-stock items that can go straight onto a shopping list. */
+function RestockSuggestions({ propertyIds }: { propertyIds: string[] }) {
+  const { data, me, dispatch, pushToast } = useEstate();
+  const go = useGo();
+  if (!me) return null;
+  const low = suggestedRestock(data, propertyIds);
+  if (low.length === 0) return null;
+  return (
+    <Section title="Suggested for the shopping list">
+      <Group>
+        {low.map((i) => (
+          <Row
+            key={i.id}
+            title={i.name}
+            subtitle={`${i.qty} of ${i.min} ${i.unit} on hand · suggest ${Math.max(1, i.min - i.qty)} ${i.unit}`}
+            trailing={
+              <span className="flex shrink-0 gap-2">
+                <button className="min-h-9 rounded-full bg-fill px-3 text-[13px] font-semibold" onClick={() => go(`/app/inventory/${i.id}`)}>
+                  View
+                </button>
+                <button
+                  className="min-h-9 rounded-full bg-navy px-3 text-[13px] font-semibold text-white"
+                  onClick={() => {
+                    dispatch({ type: "add-to-shopping", itemId: i.id, qty: Math.max(1, i.min - i.qty), actorId: me.id });
+                    haptic("success");
+                    pushToast("Added to shopping", `${i.name} is on the list.`);
+                  }}
+                >
+                  Add
+                </button>
+              </span>
+            }
+          />
+        ))}
+      </Group>
+    </Section>
+  );
+}
+
 export function InventoryDetailScreen({ id }: { id: string }) {
-  const { data, me } = useEstate();
+  const { data, me, dispatch, pushToast } = useEstate();
   const go = useGo();
   const item = data.inventory.find((i) => i.id === id);
+  const [qty, setQty] = useState("");
   if (!item || !me || !me.propertyIds.includes(item.propertyId)) return <Page back title="Item"><Locked /></Page>;
+  const low = item.qty < item.min;
+  const queued = data.shopping.find((s) => s.items.some((i) => i.inventoryId === item.id && i.status === "to_buy"));
+  const suggested = Math.max(1, item.min - item.qty);
   return (
     <Page back title="Item">
       <Photo name={item.image} alt={item.name} className="h-40 w-full rounded-[16px]" />
       <h1 className="mt-3 text-[28px] font-bold">{item.name}</h1>
       <p className="text-[17px] text-soft">{item.location} · {item.category}</p>
-      <p className="mt-2 text-[28px] font-bold tabular">{item.qty} <span className="text-[17px] font-normal text-soft">{item.unit}</span></p>
-      {item.qty < item.min && <div className="mt-2"><Banner tone="warning">Below the minimum of {item.min}. A low-stock alert is with the manager.</Banner></div>}
+      <p className="mt-2 text-[28px] font-bold tabular">{item.qty} <span className="text-[17px] font-normal text-soft">{item.unit} · minimum {item.min}</span></p>
+      {low && !queued && <div className="mt-2"><Banner tone="warning">Below the minimum of {item.min}. A low-stock alert is with the manager. Suggested order: {suggested} {item.unit}.</Banner></div>}
+      {queued && <div className="mt-2"><Banner tone="success">Waiting on <button className="font-semibold underline" onClick={() => go(`/app/shopping/${queued.id}`)}>{queued.title}</button>.</Banner></div>}
       <p className="mt-3 text-[17px]">{item.notes}</p>
       {(me.role === "manager" || me.role === "staff") && (
         <div className="mt-4 space-y-2">
-          <Button onClick={() => go(`/app/adjust/${item.id}`)}>Adjust stock</Button>
+          {!queued && (
+            <div className="flex gap-2">
+              <input aria-label="Quantity to order" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={String(suggested)} className="h-12 w-24 rounded-[14px] border border-line bg-surface px-3 text-[17px] tabular" />
+              <Button
+                onClick={() => {
+                  dispatch({ type: "add-to-shopping", itemId: item.id, qty: Number(qty) || suggested, actorId: me.id });
+                  haptic("success");
+                  pushToast("Added to shopping", `${item.name} is on the list.`);
+                  setQty("");
+                }}
+              >
+                Add to shopping list
+              </Button>
+            </div>
+          )}
+          <Button tone="secondary" onClick={() => go(`/app/adjust/${item.id}`)}>Adjust stock</Button>
           {me.role === "manager" && <Button tone="secondary" onClick={() => go(`/app/inventory/new?id=${item.id}`)}>Edit item</Button>}
         </div>
       )}
@@ -346,10 +567,12 @@ export function ShoppingListScreen() {
   return (
     <Page back large title="Shopping">
       <Group>
+        {lists.length === 0 && <Row title="No lists yet" subtitle="Low-stock items you add will start one." />}
         {lists.map((s) => (
-          <Row key={s.id} title={s.title} subtitle={`${s.approval === "pending" ? "Needs approval · " : ""}${s.items.length} items`} onClick={() => go(`/app/shopping/${s.id}`)} />
+          <Row key={s.id} title={s.title} subtitle={`${s.approval === "pending" ? "Needs approval · " : ""}${s.items.length} items · ${s.items.filter((i) => i.inventoryId).length} from inventory`} onClick={() => go(`/app/shopping/${s.id}`)} />
         ))}
       </Group>
+      {me.role !== "owner" && <RestockSuggestions propertyIds={me.propertyIds} />}
     </Page>
   );
 }
@@ -376,7 +599,7 @@ export function ShoppingDetailScreen({ id }: { id: string }) {
         <Group>
           {list.items.map((it) => (
             <div key={it.id} className="border-b border-line px-4 py-3 last:border-b-0">
-              <p className="text-[17px]">{it.name}</p>
+              <p className="text-[17px]">{it.name}{it.inventoryId && <span className="ml-2 rounded-full bg-gold-soft px-2 py-0.5 text-[12px] font-semibold text-gold-text">Restock</span>}</p>
               <p className="text-[15px] text-soft tabular">{it.qty} {it.unit} · {it.status.replace("_", " ")} · {name(it.requestedBy)}</p>
               {it.note && <p className="text-[13px] text-soft">{it.note}</p>}
               {me.role !== "owner" && !blocked && (

@@ -52,6 +52,7 @@ import { Route as AppIssuesIndexRouteImport } from './routes/app/issues/index'
 import { Route as AppIssuesIdRouteImport } from './routes/app/issues/$id'
 import { Route as AppMaintenanceIndexRouteImport } from './routes/app/maintenance/index'
 import { Route as AppMaintenanceIdRouteImport } from './routes/app/maintenance/$id'
+import { Route as AppMaintenanceNewRouteImport } from './routes/app/maintenance/new'
 import { Route as AppMessagesIndexRouteImport } from './routes/app/messages/index'
 import { Route as AppMessagesIdRouteImport } from './routes/app/messages/$id'
 import { Route as AppMessagesNewRouteImport } from './routes/app/messages/new'
@@ -288,6 +289,11 @@ const AppMaintenanceIdRoute = AppMaintenanceIdRouteImport.update({
   path: '/maintenance/$id',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppMaintenanceNewRoute = AppMaintenanceNewRouteImport.update({
+  id: '/maintenance/new',
+  path: '/maintenance/new',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppMessagesIndexRoute = AppMessagesIndexRouteImport.update({
   id: '/messages/',
   path: '/messages/',
@@ -427,6 +433,7 @@ export interface FileRoutesByFullPath {
   '/app/inventory/new': typeof AppInventoryNewRoute
   '/app/issues/$id': typeof AppIssuesIdRoute
   '/app/maintenance/$id': typeof AppMaintenanceIdRoute
+  '/app/maintenance/new': typeof AppMaintenanceNewRoute
   '/app/messages/$id': typeof AppMessagesIdRoute
   '/app/messages/new': typeof AppMessagesNewRoute
   '/app/properties/$id': typeof AppPropertiesIdRoute
@@ -491,6 +498,7 @@ export interface FileRoutesByTo {
   '/app/inventory/new': typeof AppInventoryNewRoute
   '/app/issues/$id': typeof AppIssuesIdRoute
   '/app/maintenance/$id': typeof AppMaintenanceIdRoute
+  '/app/maintenance/new': typeof AppMaintenanceNewRoute
   '/app/messages/$id': typeof AppMessagesIdRoute
   '/app/messages/new': typeof AppMessagesNewRoute
   '/app/properties/$id': typeof AppPropertiesIdRoute
@@ -557,6 +565,7 @@ export interface FileRoutesById {
   '/app/inventory/new': typeof AppInventoryNewRoute
   '/app/issues/$id': typeof AppIssuesIdRoute
   '/app/maintenance/$id': typeof AppMaintenanceIdRoute
+  '/app/maintenance/new': typeof AppMaintenanceNewRoute
   '/app/messages/$id': typeof AppMessagesIdRoute
   '/app/messages/new': typeof AppMessagesNewRoute
   '/app/properties/$id': typeof AppPropertiesIdRoute
@@ -624,6 +633,7 @@ export interface FileRouteTypes {
     | '/app/inventory/new'
     | '/app/issues/$id'
     | '/app/maintenance/$id'
+    | '/app/maintenance/new'
     | '/app/messages/$id'
     | '/app/messages/new'
     | '/app/properties/$id'
@@ -688,6 +698,7 @@ export interface FileRouteTypes {
     | '/app/inventory/new'
     | '/app/issues/$id'
     | '/app/maintenance/$id'
+    | '/app/maintenance/new'
     | '/app/messages/$id'
     | '/app/messages/new'
     | '/app/properties/$id'
@@ -753,6 +764,7 @@ export interface FileRouteTypes {
     | '/app/inventory/new'
     | '/app/issues/$id'
     | '/app/maintenance/$id'
+    | '/app/maintenance/new'
     | '/app/messages/$id'
     | '/app/messages/new'
     | '/app/properties/$id'
@@ -1096,6 +1108,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMaintenanceIdRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/app/maintenance/new': {
+      id: '/app/maintenance/new'
+      path: '/maintenance/new'
+      fullPath: '/app/maintenance/new'
+      preLoaderRoute: typeof AppMaintenanceNewRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/app/messages/': {
       id: '/app/messages/'
       path: '/messages'
@@ -1268,6 +1287,7 @@ interface AppRouteRouteChildren {
   AppInventoryNewRoute: typeof AppInventoryNewRoute
   AppIssuesIdRoute: typeof AppIssuesIdRoute
   AppMaintenanceIdRoute: typeof AppMaintenanceIdRoute
+  AppMaintenanceNewRoute: typeof AppMaintenanceNewRoute
   AppMessagesIdRoute: typeof AppMessagesIdRoute
   AppMessagesNewRoute: typeof AppMessagesNewRoute
   AppPropertiesIdRoute: typeof AppPropertiesIdRoute
@@ -1325,6 +1345,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppInventoryNewRoute: AppInventoryNewRoute,
   AppIssuesIdRoute: AppIssuesIdRoute,
   AppMaintenanceIdRoute: AppMaintenanceIdRoute,
+  AppMaintenanceNewRoute: AppMaintenanceNewRoute,
   AppMessagesIdRoute: AppMessagesIdRoute,
   AppMessagesNewRoute: AppMessagesNewRoute,
   AppPropertiesIdRoute: AppPropertiesIdRoute,

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   Avatar,
   Banner,
@@ -22,12 +22,14 @@ import {
 } from "@/components/ios/ui";
 import { haptic } from "@/lib/haptic";
 import { dayLabel, fullName, todayKey, uid, usDate, usDateTime } from "@/lib/format";
+import { describeSchedule, emptyDraft, nextOccurrence, toRecurrence } from "@/lib/recurrence";
+import { Choice, PhotoPicker, RecurrenceFields, ReminderChips } from "@/components/RecurrenceFields";
 import type { Priority, Task } from "@/mock/types";
 import { cn } from "@/lib/utils";
 import { useEstate } from "../useEstate";
 import { useGo } from "@/components/ios/ui";
 
-type Filter = "all" | "mine" | "overdue" | "blocked" | "review";
+type Filter = "all" | "mine" | "overdue" | "blocked" | "review" | "completed";
 
 const PRIORITY_BAR: Record<Priority, string> = {
   low: "bg-fill",
@@ -46,20 +48,23 @@ export function TaskListScreen() {
   if (!me) return null;
   const staff = me.role === "staff";
   const scoped = data.tasks.filter((t) => me.propertyIds.includes(t.propertyId) && (!staff || t.assigneeIds.includes(me.id)));
-  const count = (kind: Filter) =>
-    scoped.filter((t) => {
-      if (kind === "mine") return t.assigneeIds.includes(me.id);
-      if (kind === "all") return staff ? t.assigneeIds.length > 1 : true;
-      if (kind === "overdue") return taskStatus(t) === "overdue";
-      if (kind === "blocked") return taskStatus(t) === "blocked";
-      return Boolean(t.reviewRequested || (taskStatus(t) === "completed" && !t.closed));
-    }).length;
+  const finished = (t: Task) => t.closed || taskStatus(t) === "completed";
+  const matches = (t: Task, kind: Filter) => {
+    if (kind === "completed") return finished(t);
+    if (kind === "mine") return t.assigneeIds.includes(me.id) && !t.closed;
+    if (kind === "all") return (staff ? t.assigneeIds.length > 1 : true) && !t.closed;
+    if (kind === "overdue") return taskStatus(t) === "overdue";
+    if (kind === "blocked") return taskStatus(t) === "blocked";
+    return Boolean(t.reviewRequested || (taskStatus(t) === "completed" && !t.closed));
+  };
+  const count = (kind: Filter) => scoped.filter((t) => matches(t, kind)).length;
   const groups: { value: Filter; label: string }[] = staff
     ? [
         { value: "mine", label: "Mine" },
         { value: "all", label: "Shared" },
         { value: "overdue", label: "Overdue" },
         { value: "blocked", label: "Blocked" },
+        { value: "completed", label: "Completed" },
       ]
     : [
         { value: "all", label: "All" },
@@ -67,15 +72,10 @@ export function TaskListScreen() {
         { value: "overdue", label: "Overdue" },
         { value: "blocked", label: "Blocked" },
         { value: "review", label: "Review" },
+        { value: "completed", label: "Completed" },
       ];
-  let tasks = scoped.filter((t) => {
-    if (staff && filter === "all") return t.assigneeIds.length > 1;
-    if (!staff && filter === "mine") return t.assigneeIds.includes(me.id);
-    if (filter === "overdue") return taskStatus(t) === "overdue";
-    if (filter === "blocked") return taskStatus(t) === "blocked";
-    if (filter === "review") return Boolean(t.reviewRequested || (taskStatus(t) === "completed" && !t.closed));
-    return true;
-  });
+  let tasks = scoped.filter((t) => matches(t, filter));
+  if (filter === "completed") tasks = [...tasks].sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
   if (priority !== "any") tasks = tasks.filter((t) => t.priority === priority);
   if (q.trim()) tasks = tasks.filter((t) => `${t.title} ${t.room} ${property(t.propertyId)?.name ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const open = scoped.filter((t) => !t.closed && taskStatus(t) !== "completed").length;
@@ -84,6 +84,7 @@ export function TaskListScreen() {
   return (
     <Page large title={staff ? "My Tasks" : "Tasks"} subtitle={staff ? "Work assigned to you" : `${open} open · ${overdue} overdue`}>
       <SearchField value={q} onChange={setQ} placeholder="Search title, room, or house" />
+      {filter === "completed" && <p className="mt-2 text-[13px] text-soft">Completed work stays on record with its photos, notes, and history.</p>}
       <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
         {groups.map((item) => {
           const on = filter === item.value;
@@ -149,7 +150,11 @@ export function TaskListScreen() {
                       <PriorityChip priority={t.priority} />
                     </span>
                     <span className={cn("shrink-0 text-[13px] font-semibold tabular", status === "overdue" ? "text-danger" : "text-soft")}>
-                      {status === "overdue" ? "Overdue" : `Due ${dayLabel(t.due)}`}
+                      {t.closed || status === "completed"
+                        ? `Done ${t.completedAt ? dayLabel(t.completedAt) : dayLabel(t.due)}`
+                        : status === "overdue"
+                          ? "Overdue"
+                          : `Due ${dayLabel(t.due)}`}
                     </span>
                   </span>
                 </span>
@@ -165,44 +170,13 @@ const TASK_STEPS = ["What", "Where", "Who", "Review"] as const;
 const CATEGORIES = ["Household", "Maintenance", "Grounds", "Kitchen", "Guest ready", "Safety"];
 const ROOMS = ["Main Hall", "Kitchen", "Library", "Guest suite", "Pool", "Grounds"];
 const CHECK_IDEAS = ["Confirm access", "Photograph the result", "Notify the household when complete"];
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-function scheduleLabel(repeat: string, every: string, unit: string, weekdays: string[], ends: string, afterCount: string, endDate: string) {
-  if (repeat === "none") return undefined;
-  const count = Math.max(1, Number(every) || 1);
-  const orderedDays = WEEKDAYS.filter((day) => weekdays.includes(day));
-  const days = orderedDays.length ? ` on ${orderedDays.join(", ")}` : "";
-  let text = "Repeats every day";
-  if (repeat === "weekly") text = `Repeats every week${days}`;
-  if (repeat === "monthly") text = "Repeats every month";
-  if (repeat === "custom") {
-    const name = count === 1 ? unit.replace(/s$/, "") : unit;
-    const customDays = unit === "weeks" ? days : "";
-    text = `Repeats every ${count} ${name}${customDays}`;
-  }
-  if (ends === "after") text += ` for ${Math.max(1, Number(afterCount) || 1)} occurrences`;
-  if (ends === "on" && endDate) text += ` until ${usDate(`${endDate}T16:00:00.000Z`)}`;
-  return text;
-}
+const DATE_INPUT = "mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] font-normal normal-case text-ink";
 
 function estateDue(date: string, time: string) {
   const [year, month, day] = (date || "2026-11-11").split("-").map(Number);
   const [hour, minute] = (time || "16:00").split(":").map(Number);
   const value = new Date(Date.UTC(year, (month || 1) - 1, day || 1, (hour || 16) + 5, minute || 0));
   return Number.isNaN(value.getTime()) ? new Date().toISOString() : value.toISOString();
-}
-
-function Choice({ on, children, onClick }: { on: boolean; children: ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn("min-h-11 rounded-full px-4 text-[15px] font-semibold", on ? "bg-navy text-white" : "bg-surface")}
-    >
-      {children}
-    </button>
-  );
 }
 
 export function TaskCreateScreen() {
@@ -217,22 +191,21 @@ export function TaskCreateScreen() {
   const [room, setRoom] = useState("");
   const [assignees, setAssignees] = useState<string[]>([]);
   const today = todayKey();
+  const [start, setStart] = useState(today);
   const [due, setDue] = useState(today);
   const [dueTime, setDueTime] = useState("16:00");
-  const [repeat, setRepeat] = useState("none");
-  const [every, setEvery] = useState("2");
-  const [unit, setUnit] = useState("weeks");
-  const [weekdays, setWeekdays] = useState<string[]>([]);
-  const [ends, setEnds] = useState("never");
-  const [afterCount, setAfterCount] = useState("4");
-  const [endDate, setEndDate] = useState("");
+  const [reminder, setReminder] = useState("None");
+  const [sched, setSched] = useState(emptyDraft());
+  const [photos, setPhotos] = useState<string[]>([]);
   const [checks, setChecks] = useState<string[]>(["Confirm access", "Photograph the result"]);
   const [draft, setDraft] = useState("");
   if (!me) return null;
 
   const houses = data.properties.filter((p) => me.propertyIds.includes(p.id));
   const staff = data.people.filter((p) => p.role === "staff" && !p.revoked && p.propertyIds.includes(propertyId));
-  const recurring = scheduleLabel(repeat, every, unit, weekdays, ends, afterCount, endDate);
+  const schedule = toRecurrence(sched);
+  const recurring = describeSchedule(schedule);
+  const startIso = estateDue(start || due || today, "09:00");
   const assign = () => {
     const id = uid("task");
     const dueIso = estateDue(due || today, dueTime);
@@ -241,6 +214,8 @@ export function TaskCreateScreen() {
       title: title.trim() || "Untitled task",
       description: description.trim() || "Added in Estate Manager.",
       recurring,
+      schedule,
+      reminder: reminder === "None" ? undefined : reminder,
       category,
       priority,
       propertyId,
@@ -248,10 +223,10 @@ export function TaskCreateScreen() {
       assigneeIds: assignees,
       progress: assignees.map((personId) => ({ personId, status: "new", at: new Date().toISOString() })),
       due: dueIso,
-      start: new Date().toISOString(),
+      start: startIso,
       checklist: checks.map((label) => ({ id: uid("c"), label, done: false })),
       comments: [],
-      photos: [],
+      photos,
       history: [{ id: uid("h"), at: new Date().toISOString(), actorId: me.id, text: "Task created." }],
       createdBy: me.id,
     };
@@ -374,83 +349,20 @@ export function TaskCreateScreen() {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-[13px] font-semibold uppercase tracking-wide text-soft">
+              Start date
+              <input aria-label="Start date" type="date" value={start} max={due || undefined} onChange={(e) => setStart(e.target.value)} className={DATE_INPUT} />
+            </label>
+            <label className="block text-[13px] font-semibold uppercase tracking-wide text-soft">
               Due date
-              <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] font-normal normal-case text-ink" />
+              <input aria-label="Due date" type="date" value={due} min={start || undefined} onChange={(e) => { setDue(e.target.value); if (start && e.target.value && e.target.value < start) setStart(e.target.value); }} className={DATE_INPUT} />
             </label>
             <label className="block text-[13px] font-semibold uppercase tracking-wide text-soft">
               Due time
-              <input aria-label="Due time" type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] font-normal normal-case text-ink" />
+              <input aria-label="Due time" type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} className={DATE_INPUT} />
             </label>
           </div>
-          <div>
-            <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Repeat</p>
-            <div className="flex flex-wrap gap-2">
-              {[
-                ["none", "Does not repeat"],
-                ["daily", "Daily"],
-                ["weekly", "Weekly"],
-                ["monthly", "Monthly"],
-                ["custom", "Custom"],
-              ].map(([value, label]) => (
-                <Choice key={value} on={repeat === value} onClick={() => setRepeat(value)}>{label}</Choice>
-              ))}
-            </div>
-            {(repeat === "weekly" || (repeat === "custom" && unit === "weeks")) && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {WEEKDAYS.map((day) => (
-                  <Choice
-                    key={day}
-                    on={weekdays.includes(day)}
-                    onClick={() => setWeekdays((list) => (list.includes(day) ? list.filter((item) => item !== day) : [...list, day]))}
-                  >
-                    {day}
-                  </Choice>
-                ))}
-              </div>
-            )}
-            {repeat === "custom" && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <label className="block text-[13px] text-soft">
-                  Every
-                  <input aria-label="Repeat interval" inputMode="numeric" value={every} onChange={(e) => setEvery(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink" />
-                </label>
-                <label className="block text-[13px] text-soft">
-                  Unit
-                  <select aria-label="Repeat unit" value={unit} onChange={(e) => setUnit(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink">
-                    <option value="days">Days</option>
-                    <option value="weeks">Weeks</option>
-                    <option value="months">Months</option>
-                  </select>
-                </label>
-              </div>
-            )}
-            {repeat !== "none" && (
-              <div className="mt-3">
-                <p className="mb-2 text-[13px] text-soft">Ends</p>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    ["never", "Never"],
-                    ["after", "After"],
-                    ["on", "On a date"],
-                  ].map(([value, label]) => (
-                    <Choice key={value} on={ends === value} onClick={() => setEnds(value)}>{label}</Choice>
-                  ))}
-                </div>
-                {ends === "after" && (
-                  <label className="mt-3 block text-[13px] text-soft">
-                    Number of occurrences
-                    <input aria-label="Number of occurrences" inputMode="numeric" value={afterCount} onChange={(e) => setAfterCount(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink" />
-                  </label>
-                )}
-                {ends === "on" && (
-                  <label className="mt-3 block text-[13px] text-soft">
-                    End date
-                    <input aria-label="Schedule end date" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 h-12 w-full rounded-[14px] border border-line bg-surface px-3 text-[17px] text-ink" />
-                  </label>
-                )}
-              </div>
-            )}
-          </div>
+          <ReminderChips value={reminder} onChange={setReminder} />
+          <RecurrenceFields value={sched} onChange={setSched} />
           <div>
             <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-soft">Checklist</p>
             <div className="flex flex-wrap gap-2">
@@ -481,12 +393,15 @@ export function TaskCreateScreen() {
               </button>
             </div>
           </div>
+          <PhotoPicker photos={photos} onChange={setPhotos} label="Attachments" />
           <Group>
             <Row title={title.trim() || "Untitled task"} subtitle={`${category} · ${priority}`} />
             <Row title={property(propertyId)?.name ?? "House"} subtitle={room.trim() || "Room not specified"} />
-            <Row title={assignees.length ? assignees.map((id) => name(id).split(" ")[0]).join(", ") : "Unassigned"} subtitle={`Due ${usDateTime(estateDue(due || today, dueTime))}`} />
+            <Row title={assignees.length ? assignees.map((id) => name(id).split(" ")[0]).join(", ") : "Unassigned"} subtitle={`Starts ${usDate(startIso)} · Due ${usDateTime(estateDue(due || today, dueTime))}`} />
+            <Row title="Reminder" subtitle={reminder} />
             <Row title="Schedule" subtitle={recurring ?? "Does not repeat"} />
             <Row title={checks.length ? `${checks.length} checklist steps` : "No checklist"} subtitle={checks.slice(0, 2).join(" · ")} />
+            <Row title="Attachments" subtitle={photos.length ? `${photos.length} photos` : "None"} />
           </Group>
         </div>
       )}
@@ -628,6 +543,19 @@ export function TaskDetailScreen({ id }: { id: string }) {
       </div>
 
       <p className="mt-4 text-[17px] leading-snug">{task.description}</p>
+      <div className="mt-4">
+        <Group>
+          <Row title="Starts" subtitle={usDate(task.start)} />
+          <Row title="Due" subtitle={usDateTime(task.due)} />
+          <Row title="Reminder" subtitle={task.reminder ?? "None"} />
+          <Row title="Repeats" subtitle={task.recurring ?? describeSchedule(task.schedule) ?? "Does not repeat"} />
+          {task.schedule && !task.closed && (
+            <Row title="Next occurrence" subtitle={(() => { const n = nextOccurrence(task.due, task.schedule, task.occurrence ?? 1); return n ? `${usDate(n)} · created when this one closes` : "This is the last in the series"; })()} />
+          )}
+          {task.seriesId && <Row title="Series" subtitle={`Occurrence ${task.occurrence ?? 1} of a recurring task`} />}
+          {(task.completedAt || task.closed) && <Row title={task.closed ? "Closed" : "Completed"} subtitle={task.completedAt ? usDateTime(task.completedAt) : "On record"} />}
+        </Group>
+      </div>
       {task.issueId && (
         <button className="mt-3 text-[15px] font-semibold text-gold-text" onClick={() => go(`/app/issues/${task.issueId}`)}>
           Open the original report

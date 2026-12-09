@@ -1,4 +1,5 @@
-import { uid } from "@/lib/format";
+import { ESTATE_NOW, uid, usDate } from "@/lib/format";
+import { nextOccurrence, reminderOffsetMs } from "@/lib/recurrence";
 import type {
   Alert,
   Approval,
@@ -19,6 +20,7 @@ import type {
   ShoppingStatus,
   Task,
   Vendor,
+  WorkOrder,
   WorkStatus,
 } from "@/mock/types";
 
@@ -61,7 +63,9 @@ export type Action =
   | { type: "read-all"; personId: string }
   | { type: "availability"; block: AvailabilityBlock; actorId: string }
   | { type: "remove-availability"; id: string }
-  | { type: "work-status"; id: string; status: WorkStatus; actorId: string };
+  | { type: "work-status"; id: string; status: WorkStatus; actorId: string }
+  | { type: "save-work-order"; order: WorkOrder; actorId: string }
+  | { type: "add-to-shopping"; itemId: string; qty: number; actorId: string };
 
 function now() {
   return new Date().toISOString();
@@ -80,6 +84,68 @@ function notify(data: Data, notice: Omit<Notice, "id" | "read" | "at"> & { at?: 
 
 function mapTask(data: Data, id: string, fn: (task: Task) => Task): Data {
   return { ...data, tasks: data.tasks.map((t) => (t.id === id ? fn(t) : t)) };
+}
+
+/** A reminder that is already due on the estate clock is delivered at once; later ones wait for their time. */
+function reminderDue(due: string, reminder?: string) {
+  const offset = reminderOffsetMs(reminder);
+  if (offset === undefined) return false;
+  return Date.parse(due) - offset <= Date.parse(ESTATE_NOW);
+}
+
+function remind(data: Data, recipientIds: string[], title: string, body: string, href: string): Data {
+  let next = data;
+  for (const id of new Set(recipientIds)) {
+    next = notify(next, { type: "reminder", title, body, href, recipientId: id });
+  }
+  return next;
+}
+
+/** The next task in a recurring series, with the same plan and a fresh checklist. */
+function nextTaskOccurrence(task: Task, actorId: string): Task | undefined {
+  if (!task.schedule) return undefined;
+  const done = task.occurrence ?? 1;
+  const due = nextOccurrence(task.due, task.schedule, done);
+  if (!due) return undefined;
+  const gap = Date.parse(due) - Date.parse(task.due);
+  const stamp = now();
+  return {
+    ...task,
+    id: uid("task"),
+    seriesId: task.seriesId ?? task.id,
+    occurrence: done + 1,
+    due,
+    start: new Date(Date.parse(task.start) + gap).toISOString(),
+    progress: task.assigneeIds.map((personId) => ({ personId, status: "new", at: stamp })),
+    checklist: task.checklist.map((c) => ({ ...c, id: uid("c"), done: false })),
+    comments: [],
+    photos: [],
+    history: [{ id: uid("h"), at: stamp, actorId, text: `Created from the recurring schedule, occurrence ${done + 1}.` }],
+    closed: false,
+    completedAt: undefined,
+    reviewRequested: false,
+    issueId: undefined,
+  };
+}
+
+function nextOrderOccurrence(order: WorkOrder, actorId: string): WorkOrder | undefined {
+  if (!order.schedule || !order.scheduled) return undefined;
+  const done = order.occurrence ?? 1;
+  const scheduled = nextOccurrence(order.scheduled, order.schedule, done);
+  if (!scheduled) return undefined;
+  return {
+    ...order,
+    id: uid("wo"),
+    seriesId: order.seriesId ?? order.id,
+    occurrence: done + 1,
+    scheduled,
+    status: "scheduled",
+    beforePhoto: undefined,
+    afterPhoto: undefined,
+    invoice: undefined,
+    completedAt: undefined,
+    history: [{ id: uid("h"), at: now(), actorId, text: `Scheduled from the recurring plan, occurrence ${done + 1}.` }],
+  };
 }
 
 export function reduce(data: Data, action: Action): Data {
@@ -114,6 +180,9 @@ export function reduce(data: Data, action: Action): Data {
           next = notify(next, { type: "assignment", title: "New task", body: action.task.title, href: `/app/tasks/${action.task.id}`, recipientId: id });
         }
       }
+      if (reminderDue(action.task.due, action.task.reminder)) {
+        next = remind(next, [...action.task.assigneeIds, action.actorId], "Task reminder", `${action.task.title} is due ${usDate(action.task.due)}.`, `/app/tasks/${action.task.id}`);
+      }
       return next;
     }
     case "task-progress": {
@@ -132,6 +201,7 @@ export function reduce(data: Data, action: Action): Data {
       }));
       const updated = next.tasks.find((t) => t.id === action.taskId)!;
       const allDone = updated.progress.length > 0 && updated.progress.every((p) => p.status === "completed");
+      if (allDone && !updated.completedAt) next = mapTask(next, updated.id, (t) => ({ ...t, completedAt: now() }));
       const manager = data.people.find((p) => p.role === "manager" && !p.revoked);
       if (manager && manager.id !== action.actorId) {
         next = notify(next, {
@@ -207,9 +277,18 @@ export function reduce(data: Data, action: Action): Data {
       let next = mapTask(data, action.taskId, (t) => ({
         ...t,
         closed: true,
+        completedAt: t.completedAt ?? now(),
         reviewRequested: false,
         history: [{ id: uid("h"), at: now(), actorId: action.actorId, text: "Approved and closed." }, ...t.history],
       }));
+      const following = nextTaskOccurrence(task, action.actorId);
+      if (following) {
+        next = { ...next, tasks: [following, ...next.tasks] };
+        next = mapTask(next, task.id, (t) => ({ ...t, history: [{ id: uid("h"), at: now(), actorId: action.actorId, text: `Next occurrence scheduled for ${usDate(following.due)}.` }, ...t.history] }));
+        for (const id of following.assigneeIds) {
+          next = notify(next, { type: "assignment", title: "Recurring task", body: `${following.title} is next due ${usDate(following.due)}.`, href: `/app/tasks/${following.id}`, recipientId: id });
+        }
+      }
       if (task.issueId) {
         next = { ...next, issues: next.issues.map((i) => (i.id === task.issueId ? { ...i, status: "closed" } : i)) };
         const issue = data.issues.find((i) => i.id === task.issueId);
@@ -390,7 +469,7 @@ export function reduce(data: Data, action: Action): Data {
       let next: Data = { ...data, inventory: data.inventory.map((i) => (i.id === item.id ? { ...i, qty } : i)) };
       if (qty < item.min) {
         const manager = data.people.find((p) => p.role === "manager");
-        if (manager) next = notify(next, { type: "low_stock", title: "Low stock", body: `${item.name} is at ${qty} ${item.unit}.`, href: `/app/inventory/${item.id}`, recipientId: manager.id });
+        if (manager) next = notify(next, { type: "low_stock", title: "Low stock", body: `${item.name} is at ${qty} ${item.unit}, below the minimum of ${item.min}. Add it to the shopping list from the item.`, href: `/app/inventory/${item.id}`, recipientId: manager.id });
       }
       return audit(next, { actorId: action.actorId, action: "Inventory", detail: `${item.name} ${action.delta > 0 ? "increased" : "decreased"} (${action.reason}).` });
     }
@@ -434,15 +513,63 @@ export function reduce(data: Data, action: Action): Data {
     case "work-status": {
       const order = data.workOrders.find((w) => w.id === action.id);
       if (!order) return data;
-      return audit(
-        {
-          ...data,
-          workOrders: data.workOrders.map((w) =>
-            w.id === action.id ? { ...w, status: action.status, history: [{ id: uid("h"), at: now(), actorId: action.actorId, text: `Moved to ${action.status.replace("_", " ")}.` }, ...w.history] } : w,
-          ),
-        },
-        { actorId: action.actorId, action: "Work order", detail: `${order.title} → ${action.status}.` },
-      );
+      const finishing = (action.status === "completed" || action.status === "closed") && order.status !== "completed" && order.status !== "closed";
+      let next: Data = {
+        ...data,
+        workOrders: data.workOrders.map((w) =>
+          w.id === action.id
+            ? {
+                ...w,
+                status: action.status,
+                completedAt: finishing ? now() : w.completedAt,
+                history: [{ id: uid("h"), at: now(), actorId: action.actorId, text: `Moved to ${action.status.replace("_", " ")}.` }, ...w.history],
+              }
+            : w,
+        ),
+      };
+      const following = finishing ? nextOrderOccurrence(order, action.actorId) : undefined;
+      if (following) {
+        next = {
+          ...next,
+          workOrders: [following, ...next.workOrders.map((w) => (w.id === order.id ? { ...w, history: [{ id: uid("h"), at: now(), actorId: action.actorId, text: `Next service scheduled for ${usDate(following.scheduled!)}.` }, ...w.history] } : w))],
+        };
+        const manager = data.people.find((p) => p.role === "manager" && !p.revoked);
+        if (manager) next = notify(next, { type: "status", title: "Maintenance rescheduled", body: `${following.title} is next due ${usDate(following.scheduled!)}.`, href: `/app/maintenance/${following.id}`, recipientId: manager.id });
+      }
+      return audit(next, { actorId: action.actorId, action: "Work order", detail: `${order.title} → ${action.status}.` });
+    }
+    case "save-work-order": {
+      const exists = data.workOrders.some((w) => w.id === action.order.id);
+      const workOrders = exists ? data.workOrders.map((w) => (w.id === action.order.id ? action.order : w)) : [action.order, ...data.workOrders];
+      let next: Data = { ...data, workOrders };
+      if (action.order.scheduled && reminderDue(action.order.scheduled, action.order.reminder)) {
+        const managers = data.people.filter((p) => p.role === "manager" && !p.revoked).map((p) => p.id);
+        next = remind(next, [...managers, action.actorId], "Maintenance reminder", `${action.order.title} is scheduled for ${usDate(action.order.scheduled)}.`, `/app/maintenance/${action.order.id}`);
+      }
+      return audit(next, { actorId: action.actorId, action: "Work order", detail: `${exists ? "Updated" : "Scheduled"} ${action.order.title}.` });
+    }
+    case "add-to-shopping": {
+      const item = data.inventory.find((i) => i.id === action.itemId);
+      if (!item) return data;
+      const qty = Math.max(1, Math.round(action.qty));
+      const open = data.shopping.find((s) => s.propertyId === item.propertyId && s.approval !== "rejected" && s.items.some((i) => i.status === "to_buy"));
+      const property = data.properties.find((p) => p.id === item.propertyId);
+      let next: Data = data;
+      let listId = open?.id;
+      if (!listId) {
+        listId = uid("shop");
+        next = { ...next, shopping: [{ id: listId, title: `Restock · ${property?.name ?? "House"}`, propertyId: item.propertyId, approval: "not_required", items: [], createdAt: now() }, ...next.shopping] };
+      }
+      const list = next.shopping.find((s) => s.id === listId)!;
+      const existing = list.items.find((i) => i.inventoryId === item.id && i.status === "to_buy");
+      const items = existing
+        ? list.items.map((i) => (i.id === existing.id ? { ...i, qty: i.qty + qty } : i))
+        : [...list.items, { id: uid("si"), name: item.name, qty, unit: item.unit, status: "to_buy" as const, requestedBy: action.actorId, inventoryId: item.id, note: `Low stock · ${item.qty} of ${item.min} ${item.unit} on hand` }];
+      next = { ...next, shopping: next.shopping.map((s) => (s.id === listId ? { ...s, items } : s)) };
+      if (list.assigneeId && list.assigneeId !== action.actorId) {
+        next = notify(next, { type: "assignment", title: "Shopping list updated", body: `${item.name} was added to ${list.title}.`, href: `/app/shopping/${listId}`, recipientId: list.assigneeId });
+      }
+      return audit(next, { actorId: action.actorId, action: "Shopping", detail: `Added ${qty} ${item.unit} of ${item.name} to ${list.title}.` });
     }
     default:
       return data;
